@@ -71,6 +71,7 @@ assert(not source:find('ProfessionBars Forever  |  ',1,true))
 print("Panel title, Lockpicking, and per-character ordering tests passed")
 
 -- Class crafting skills are visible with weapon bars disabled and use all profession slots.
+env.professions.Poisons=true;env.professions.Comprehension=true
 env.PBFDB.weapons=false
 env.GetProfessions=function() return 1,nil,nil,nil,nil,nil,7,8 end
 env.GetProfessionInfo=function(index)
