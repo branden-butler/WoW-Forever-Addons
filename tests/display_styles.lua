@@ -22,7 +22,7 @@ end
 local panel,title=frame(),frame()
 panel.titleAccent=frame()
 local env=setmetatable({panel=panel,titleText=title,PBFDB={displayStyle="classic",panelOpacity=0.5,showTitle=true}},{__index=_G})
-local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn {current=currentDisplayStyle,apply=applyDisplayStyle,border=restoreBarBorder,font=applyDisplayFont,text=displayText,barColor=displayBarColor,texture=applyProfessionTexture}"))
+local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn {current=currentDisplayStyle,apply=applyDisplayStyle,border=restoreBarBorder,font=applyDisplayFont,text=displayText,barColor=displayBarColor,texture=applyProfessionTexture,background=panelBackgroundColor,chooseBackground=choosePanelBackground}"))
 setfenv(chunk,env);local api=chunk()
 api.apply()
 assert(panel.backdrop.edgeSize==12 and panel.background[4]==0.45)
@@ -96,3 +96,36 @@ env.C_Texture.GetAtlasInfo=function() error("unavailable") end
 assert(not api.texture(fill,"Skinning"))
 env.PBFDB.barPalette="profession";assert(not api.texture(fill,"Leatherworking"))
 print("Native profession atlas cropping and unavailable-artwork fallback tests passed")
+
+-- A custom panel color preserves opacity; cancel restores a custom or style-derived color.
+env.PBFDB.displayStyle="tracker";env.PBFDB.panelOpacity=0.4
+env.PBFDB.panelBackgroundColor={0.2,0.3,0.6}
+api.apply()
+assert(panel.background[1]==0.2 and panel.background[3]==0.6)
+assert(panel.background[4]==0.85*0.4)
+assert(panel.backdrop.bgFile=="Interface\\Buttons\\WHITE8X8")
+local changed=0
+env.ColorPickerFrame={
+ IsShown=function() return false end,
+ SetupColorPickerAndShow=function(self,info) self.info=info end,
+ GetColorRGB=function() return 0.8,0.4,0.1 end
+}
+assert(api.chooseBackground(function() changed=changed+1 end))
+assert(env.ColorPickerFrame.info.hasOpacity==false)
+env.ColorPickerFrame.info.swatchFunc()
+assert(env.PBFDB.panelBackgroundColor[1]==0.8 and changed==1)
+env.ColorPickerFrame.info.cancelFunc()
+assert(env.PBFDB.panelBackgroundColor[1]==0.2 and changed==2)
+env.PBFDB.panelBackgroundColor=nil
+api.chooseBackground(function() end)
+env.ColorPickerFrame.info.swatchFunc()
+env.ColorPickerFrame.info.cancelFunc()
+assert(env.PBFDB.panelBackgroundColor==nil)
+local c,custom=api.background();assert(not custom and c[1]==0.07)
+env.PBFDB.panelBackgroundColor={0/0,0,0}
+c,custom=api.background();assert(not custom)
+env.PBFDB.panelBackgroundColor={2,0,0}
+c,custom=api.background();assert(not custom)
+env.ColorPickerFrame=nil
+assert(not api.chooseBackground(function() end))
+print("Panel color picker, cancel, style reset and opacity preservation tests passed")

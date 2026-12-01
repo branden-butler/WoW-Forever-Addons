@@ -388,11 +388,51 @@ local function restoreBarBorder(bar)
  local c=currentDisplayStyle().barBorder
  bar:SetBackdropBorderColor(c[1],c[2],c[3],c[4])
 end
+local function panelBackgroundColor()
+ local saved=PBFDB.panelBackgroundColor
+ if type(saved)=="table" then
+  local valid=true
+  for i=1,3 do
+   local value=saved[i]
+   if type(value)~="number" or value~=value or value<0 or value>1 then valid=false;break end
+  end
+  if valid then return {saved[1],saved[2],saved[3],currentDisplayStyle().panelColor[4]},true end
+ end
+ return currentDisplayStyle().panelColor,false
+end
+local function choosePanelBackground(onChange)
+ if not ColorPickerFrame then
+  local load=(C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+  if type(load)=="function" then pcall(load,"Blizzard_ColorPickerFrame") end
+ end
+ local picker=ColorPickerFrame
+ if not picker or type(picker.SetupColorPickerAndShow)~="function" then return false end
+ -- Finish an existing picker session before capturing this session's initial value.
+ if picker:IsShown() and type(picker.OnCancel)=="function" then picker:OnCancel() end
+ local db=PBFDB
+ local previous=db.panelBackgroundColor
+ local restore=type(previous)=="table" and {previous[1],previous[2],previous[3]} or nil
+ local c=panelBackgroundColor()
+ picker:SetupColorPickerAndShow({
+  r=c[1],g=c[2],b=c[3],hasOpacity=false,
+  swatchFunc=function()
+   local r,g,b=picker:GetColorRGB()
+   db.panelBackgroundColor={r,g,b}
+   onChange()
+  end,
+  cancelFunc=function()
+   db.panelBackgroundColor=restore
+   onChange()
+  end
+ })
+ return true
+end
 local function applyDisplayStyle()
  local style=currentDisplayStyle()
- panel:SetBackdrop({bgFile=style.panelBG,edgeFile=style.panelEdge,tile=true,tileSize=16,edgeSize=style.edgeSize,
+ local background,custom=panelBackgroundColor()
+ panel:SetBackdrop({bgFile=custom and "Interface\\Buttons\\WHITE8X8" or style.panelBG,edgeFile=style.panelEdge,tile=true,tileSize=16,edgeSize=style.edgeSize,
   insets={left=3,right=3,top=3,bottom=3}})
- local c,b=style.panelColor,style.panelBorder
+ local c,b=background,style.panelBorder
  panel:SetBackdropColor(c[1],c[2],c[3],c[4]*PBFDB.panelOpacity)
  panel:SetBackdropBorderColor(b[1],b[2],b[3],b[4]*PBFDB.panelOpacity)
  applyDisplayFont(titleText,PBFDB.headerFontSize or 12,style.titleColor)
@@ -1830,7 +1870,7 @@ local function showFontSettings()
  if fontSettings then fontSettings:Show();fontSettings:refresh();return end
  local frame=CreateFrame("Frame","PBFFontSettings",UIParent,"BackdropTemplate")
  fontSettings=frame
- frame:SetSize(420,380);frame:SetPoint("CENTER",UIParent,"CENTER",0,0);frame:SetFrameStrata("DIALOG")
+ frame:SetSize(420,420);frame:SetPoint("CENTER",UIParent,"CENTER",0,0);frame:SetFrameStrata("DIALOG")
  frame:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
  frame:EnableMouse(true);frame:SetMovable(true);frame:RegisterForDrag("LeftButton")
  frame:SetScript("OnDragStart",function(self) self:StartMoving() end)
@@ -1874,10 +1914,24 @@ local function showFontSettings()
  end
  sizeControl("Bar font size","barFontSize",-224)
  sizeControl("Header font size","headerFontSize",-261)
+ local backgroundLabel=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ backgroundLabel:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-307);backgroundLabel:SetText("Panel background")
+ local swatch=frame:CreateTexture(nil,"ARTWORK")
+ swatch:SetSize(18,18);swatch:SetPoint("TOPLEFT",frame,"TOPLEFT",170,-303)
+ local function backgroundChanged() redraw();frame:refresh() end
+ makeButton(frame,"Choose...",198,-300,90,function()
+  if not choosePanelBackground(backgroundChanged) then chat("The Blizzard color picker is unavailable on this client.") end
+ end)
+ makeButton(frame,"Style default",296,-300,105,function()
+  if ColorPickerFrame and ColorPickerFrame:IsShown() and ColorPickerFrame.OnCancel then ColorPickerFrame:OnCancel() end
+  PBFDB.panelBackgroundColor=nil;backgroundChanged()
+ end)
  local note=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- note:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-306);note:SetWidth(370)
+ note:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-344);note:SetWidth(370)
  note:SetText("For clear contrast: White or Ivory text + Dark Profession, Slate, or Midnight Blue bars. Settings save per character.")
  frame.refresh=function(self)
+  local background=panelBackgroundColor()
+  swatch:SetColorTexture(background[1],background[2],background[3],1)
   for _,entry in ipairs(self.dropdowns) do
    local choice=entry.choice;local key=PBFDB[choice.key] or choice.default
    local name=choice.options[1].name
