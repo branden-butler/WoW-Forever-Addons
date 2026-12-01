@@ -69,3 +69,40 @@ titleEnv.PBFDB.titleOnHover=false;title(false);assert(text.shown)
 assert(source:find('titleText:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-10,-8)',1,true))
 assert(not source:find('ProfessionBars Forever  |  ',1,true))
 print("Panel title, Lockpicking, and per-character ordering tests passed")
+
+-- Class crafting skills are visible with weapon bars disabled and use all profession slots.
+env.PBFDB.weapons=false
+env.GetProfessions=function() return 1,nil,nil,nil,nil,nil,7,8 end
+env.GetProfessionInfo=function(index)
+ if index==7 then return "Poisons",nil,25,150,3,0,40 end
+ if index==8 then return "Comprehension",nil,15,75,1,0,9999 end
+ return "Alchemy",nil,100,150
+end
+env.GetNumSkillLines=nil;env.GetSkillLineInfo=nil
+local all=collect()
+assert(all.Poisons.value==25 and all.Poisons.skillLineID==40)
+assert(all.Comprehension.value==15 and all.Comprehension.skillLineID==9999)
+env.skills=all
+local rows=order.list()
+for _,entry in ipairs(rows) do
+ if entry.name=="Poisons" or entry.name=="Comprehension" then assert(entry.group==2) end
+end
+env.GetProfessions=function() return 1 end
+env.C_SkillInfo={GetNumSkillLines=function() return 3 end,GetSkillLineInfo=function(i)
+ if i==1 then return {name="Poisons",rank=50,maxRank=150,skillID=40} end
+ if i==2 then return {name="Comprehension",rank=20,maxRank=75,skillID=9999} end
+ return {name="Arcane",rank=100,maxRank=150}
+end}
+all=collect()
+assert(all.Poisons and all.Comprehension and not all.Arcane)
+env.C_SkillInfo.GetNumSkillLines=nil
+env.C_SkillInfo.GetSkillLineInfoByID=function(id)
+ if id==40 then return {name="Poisons",rank=0,maxRank=75} end
+end
+assert(collect().Poisons.value==0)
+env.C_SkillInfo=nil
+assert(not collect().Poisons and not collect().Comprehension)
+env.GetNumSkillLines=function() return 1 end
+env.GetSkillLineInfo=function() return "Poisons",false,false,60,0,0,150 end
+assert(collect().Poisons.value==60)
+print("Poisons, Comprehension, expanded profession slots and class skill filtering tests passed")

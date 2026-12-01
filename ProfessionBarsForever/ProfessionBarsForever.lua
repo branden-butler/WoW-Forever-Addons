@@ -25,7 +25,7 @@ local professions = {
  ["Alchemy"]=true,["Blacksmithing"]=true,["Enchanting"]=true,["Engineering"]=true,
  ["Herbalism"]=true,["Leatherworking"]=true,["Mining"]=true,["Skinning"]=true,
  ["Tailoring"]=true,["Cooking"]=true,["Fishing"]=true,["First Aid"]=true,
- ["Jewelcrafting"]=true,["Inscription"]=true
+ ["Jewelcrafting"]=true,["Inscription"]=true,["Poisons"]=true,["Comprehension"]=true
 }
 -- Gathering professions have a resource view rather than a conventional recipe catalog.
 -- Mining can additionally have smelting recipes; gathering utility/camp crafts
@@ -577,6 +577,14 @@ end
 -- Open the native crafting window when possible, otherwise the native professions book.
 local function openNativeProfession(name)
  if name ~= "Herbalism" and name ~= "Skinning" and name ~= "Mining" and name ~= "Fishing" and not weaponNames[name] then activeCraftProfession=name end
+ if (name=="Poisons" or name=="Comprehension") and C_TradeSkillUI and type(C_TradeSkillUI.OpenTradeSkill)=="function" then
+  local id=skills[name] and skills[name].skillLineID
+  if not id and name=="Poisons" then id=40 end
+  if type(id)=="number" and id>0 then
+   local success=pcall(C_TradeSkillUI.OpenTradeSkill,id)
+   if success then return end
+  end
+ end
  local craftable = name ~= "Herbalism" and name ~= "Skinning" and name ~= "Mining" and name ~= "Fishing"
  if craftable and C_TradeSkillUI and type(C_TradeSkillUI.OpenTradeSkill)=="function" then
   local enumByName={ ["First Aid"]=0,Blacksmithing=1,Leatherworking=2,Alchemy=3,Herbalism=4,Cooking=5,Mining=6,Tailoring=7,Engineering=8,Enchanting=9,Fishing=10,Skinning=11,Jewelcrafting=12,Inscription=13 }
@@ -694,7 +702,7 @@ local function sortedKeys(t)
  table.sort(a); return a
 end
 -- Stable category ordering regardless of whether headings are displayed.
-local secondaryProfessions={Cooking=true,["First Aid"]=true,Fishing=true,Archaeology=true,Lockpicking=true}
+local secondaryProfessions={Cooking=true,["First Aid"]=true,Fishing=true,Archaeology=true,Lockpicking=true,Poisons=true,Comprehension=true}
 local groupTitles={"Primary Professions","Secondary Professions","Skills"}
 local groupHeaders={}
 local function groupFor(name,v)
@@ -854,7 +862,8 @@ local scanSource="none"
 local function collectProfessions()
  local found={}
  -- Class skills are not necessarily included in GetProfessions' six slots.
- local function readLockpicking(countFn,infoFn)
+ local classNames={Lockpicking=true,Poisons=true,Comprehension=true}
+ local function readClassSkills(countFn,infoFn)
   if type(countFn)~="function" or type(infoFn)~="function" then return end
   local ok,n=pcall(countFn)
   if not ok or type(n)~="number" then return end
@@ -866,8 +875,8 @@ local function collectProfessions()
      name=a.skillName or a.name;header=a.isHeader
      rank=a.skillLevel or a.rank;cap=a.maxSkillLevel or a.maxRank
     else name=a;header=b;rank=d;cap=g end
-    if name=="Lockpicking" and not header and type(rank)=="number" and rank>=0 and type(cap)=="number" and cap>0 then
-     found[name]={value=rank,max=cap,kind="profession"}
+    if classNames[name] and not header and type(rank)=="number" and rank>=0 and type(cap)=="number" and cap>0 then
+     found[name]={value=rank,max=cap,kind="profession",skillLineID=type(a)=="table" and a.skillID or nil}
     end
    end
   end
@@ -876,32 +885,34 @@ local function collectProfessions()
   if C_SkillInfo then
    -- Direct lookup also works when the skill's UI header is collapsed.
    if type(C_SkillInfo.GetSkillLineInfoByID)=="function" then
-    local ok,info=pcall(C_SkillInfo.GetSkillLineInfoByID,633)
-    if ok and type(info)=="table" and not info.isHeader then
-     local rank,cap=info.rank or info.skillLevel,info.maxRank or info.maxSkillLevel
-     if type(rank)=="number" and rank>=0 and type(cap)=="number" and cap>0 then
-      found.Lockpicking={value=rank,max=cap,kind="profession"}
+    for name,id in pairs({Lockpicking=633,Poisons=40}) do
+     local ok,info=pcall(C_SkillInfo.GetSkillLineInfoByID,id)
+     if ok and type(info)=="table" and not info.isHeader then
+      local rank,cap=info.rank or info.skillLevel,info.maxRank or info.maxSkillLevel
+      if type(rank)=="number" and rank>=0 and type(cap)=="number" and cap>0 then
+       found[name]={value=rank,max=cap,kind="profession",skillLineID=id}
+      end
      end
     end
    end
-   readLockpicking(C_SkillInfo.GetNumSkillLines,C_SkillInfo.GetSkillLineInfo)
+   readClassSkills(C_SkillInfo.GetNumSkillLines,C_SkillInfo.GetSkillLineInfo)
   end
-  readLockpicking(GetNumSkillLines,GetSkillLineInfo)
+  readClassSkills(GetNumSkillLines,GetSkillLineInfo)
  end
- local function add(name,rank,cap)
+ local function add(name,rank,cap,skillLineID)
   if type(name)=="string" and professions[name] and type(rank)=="number" and type(cap)=="number" and cap>0 and rank>=0 then
-   found[name]={value=rank,max=cap,kind="profession"}
+   found[name]={value=rank,max=cap,kind="profession",skillLineID=skillLineID}
   end
  end
  if type(GetProfessions)=="function" and type(GetProfessionInfo)=="function" then
-  local ok,a,b,c,d,e,f=pcall(GetProfessions)
-  if ok then
-   local indices={a,b,c,d,e,f}
-   for slot=1,6 do
+  local function pack(...) return {n=select("#",...),...} end
+  local indices=pack(pcall(GetProfessions))
+  if indices[1] then
+   for slot=2,indices.n do
     local index=indices[slot]
     if type(index)=="number" then
-     local valid,name,icon,rank,cap=pcall(GetProfessionInfo,index)
-     if valid then add(name,rank,cap) end
+     local valid,name,icon,rank,cap,numSpells,spellOffset,skillLineID=pcall(GetProfessionInfo,index)
+     if valid then add(name,rank,cap,skillLineID) end
     end
    end
   end
@@ -915,7 +926,7 @@ local function collectProfessions()
    for _,id in ipairs(ids) do
     local valid,info=pcall(C_TradeSkillUI.GetProfessionInfoBySkillLineID,id)
     if valid and type(info)=="table" then
-     add(info.professionName or info.parentProfessionName,info.skillLevel,info.maxSkillLevel)
+     add(info.professionName or info.parentProfessionName,info.skillLevel,info.maxSkillLevel,id)
     end
    end
   end
