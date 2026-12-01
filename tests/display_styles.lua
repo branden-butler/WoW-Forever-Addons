@@ -1,0 +1,45 @@
+-- Exercise the actual display style registry and frame application.
+local file=assert(io.open("ProfessionBarsForever/ProfessionBarsForever.lua"))
+local source=file:read("*a");file:close()
+local a=assert(source:find("local displayStyles=",1,true))
+local b=assert(source:find("local function defaults()",a,true))
+local function frame()
+ local f={shown=true}
+ function f:SetBackdrop(v) self.backdrop=v end
+ function f:SetBackdropColor(...) self.background={...} end
+ function f:SetBackdropBorderColor(...) self.border={...} end
+ function f:SetTextColor(...) self.textColor={...} end
+ function f:SetShown(v) self.shown=v end
+ function f:IsShown() return self.shown end
+ function f:SetAlpha(v) self.alpha=v end
+ return f
+end
+local panel,title=frame(),frame()
+panel.titleAccent=frame()
+local env=setmetatable({panel=panel,titleText=title,PBFDB={displayStyle="classic",panelOpacity=0.5,showTitle=true}},{__index=_G})
+local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn {current=currentDisplayStyle,apply=applyDisplayStyle,border=restoreBarBorder}"))
+setfenv(chunk,env);local api=chunk()
+api.apply()
+assert(panel.backdrop.edgeSize==12 and panel.background[4]==0.45)
+assert(not panel.titleAccent.shown)
+local originalTexture=api.current().barTexture
+env.PBFDB.displayStyle="tracker";api.apply()
+assert(panel.backdrop.edgeSize==1 and panel.background[4]==0.425)
+assert(api.current().barTexture~=originalTexture and api.current().uppercase)
+assert(panel.titleAccent.shown and panel.titleAccent.alpha==0.5)
+local bar=frame();api.border(bar)
+assert(bar.border[1]==0.24)
+-- Title-off and hover-hidden title must also hide the accent.
+env.PBFDB.showTitle=false;api.apply();assert(not panel.titleAccent.shown)
+env.PBFDB.showTitle=true;title.shown=false;api.apply();assert(not panel.titleAccent.shown)
+title.shown=true;api.apply();assert(panel.titleAccent.shown)
+-- Switching back restores Classic, including the flash-reset border.
+env.PBFDB.displayStyle="classic";api.apply();api.border(bar)
+assert(bar.border[1]==0.55 and api.current().barTexture==originalTexture)
+assert(panel.backdrop.edgeSize==12 and not panel.titleAccent.shown)
+env.PBFDB.displayStyle="unknown";assert(api.current().name=="Classic")
+-- Appearance changes do not rewrite unrelated character preferences.
+env.PBFDB.barOrder={"Mining","Alchemy"};env.PBFDB.showTitle=false;env.PBFDB.width=180
+env.PBFDB.displayStyle="tracker";api.apply()
+assert(env.PBFDB.barOrder[1]=="Mining" and env.PBFDB.width==180 and env.PBFDB.showTitle==false)
+print("Display style switching, title accent, opacity and border restoration tests passed")

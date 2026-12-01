@@ -8,6 +8,7 @@ on:
       - 'tests/character_store.lua'
       - 'tests/minimap_button.lua'
       - 'tests/panel_options.lua'
+      - 'tests/display_styles.lua'
       - 'tests/recipe_layout.lua'
       - 'ProfessionBarsForever/RecipeLayout.lua'
       - 'ProfessionBarsForever/CatalogData.lua'
@@ -21,6 +22,7 @@ on:
       - 'tests/character_store.lua'
       - 'tests/minimap_button.lua'
       - 'tests/panel_options.lua'
+      - 'tests/display_styles.lua'
       - 'tests/recipe_layout.lua'
       - 'ProfessionBarsForever/RecipeLayout.lua'
       - 'ProfessionBarsForever/CatalogData.lua'
@@ -45,6 +47,7 @@ jobs:
           lua5.1 tests/character_store.lua
           lua5.1 tests/minimap_button.lua
           lua5.1 tests/panel_options.lua
+          lua5.1 tests/display_styles.lua
           luac5.1 -p ProfessionBarsForever/RecipeLayout.lua
           lua5.1 tests/recipe_layout.lua
       - name: Validate exported JSON independently

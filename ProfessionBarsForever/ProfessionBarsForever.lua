@@ -294,9 +294,42 @@ local function showTrainerDirectory(name)
  refreshTrainerDirectory();trainerDirectory:Show();focusFloatingWindow(trainerDirectory)
 end
 
+-- Display styles are separate from character data and layout preferences.
+local displayStyles={
+ classic={name="Classic",panelBG="Interface\\Tooltips\\UI-Tooltip-Background",panelEdge="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=12,
+  panelColor={0.07,0.09,0.13,0.90},panelBorder={0.65,0.60,0.51,1},
+  barTexture="Interface\\TargetingFrame\\UI-StatusBar",barColor={0.055,0.065,0.075,0.95},barBorder={0.55,0.47,0.32,0.95},
+  titleColor={1,0.82,0},headingColor={1,0.82,0}},
+ tracker={name="Modern Tracker",panelBG="Interface\\Buttons\\WHITE8X8",panelEdge="Interface\\Buttons\\WHITE8X8",edgeSize=1,
+  panelColor={0.07,0.10,0.12,0.85},panelBorder={0.23,0.29,0.31,1},
+  barTexture="Interface\\Buttons\\WHITE8X8",barColor={0.035,0.045,0.05,0.90},barBorder={0.24,0.29,0.31,0.95},
+  titleColor={0.95,0.95,0.90},headingColor={0.72,0.73,0.66},uppercase=true,accent=true}
+}
+local displayStyleOrder={"classic","tracker"}
+local function currentDisplayStyle()
+ return displayStyles[PBFDB.displayStyle] or displayStyles.classic
+end
+local function restoreBarBorder(bar)
+ local c=currentDisplayStyle().barBorder
+ bar:SetBackdropBorderColor(c[1],c[2],c[3],c[4])
+end
+local function applyDisplayStyle()
+ local style=currentDisplayStyle()
+ panel:SetBackdrop({bgFile=style.panelBG,edgeFile=style.panelEdge,tile=true,tileSize=16,edgeSize=style.edgeSize,
+  insets={left=3,right=3,top=3,bottom=3}})
+ local c,b=style.panelColor,style.panelBorder
+ panel:SetBackdropColor(c[1],c[2],c[3],c[4]*PBFDB.panelOpacity)
+ panel:SetBackdropBorderColor(b[1],b[2],b[3],b[4]*PBFDB.panelOpacity)
+ titleText:SetTextColor(unpack(style.titleColor))
+ if panel.titleAccent then
+  panel.titleAccent:SetShown(style.accent and PBFDB.showTitle and titleText:IsShown() or false)
+  panel.titleAccent:SetAlpha(PBFDB.panelOpacity)
+ end
+end
 local function defaults()
  if type(PBFDB)~="table" then PBFDB={} end
  if not PBFDB.mode then PBFDB.mode="compact" end
+ if not displayStyles[PBFDB.displayStyle] then PBFDB.displayStyle="classic" end
  if not PBFDB.width then PBFDB.width=240 end
  PBFDB.scale=1 -- Overall scaling removed; normalize old saved settings.
  if not PBFDB.barScale then PBFDB.barScale=1 end
@@ -360,6 +393,7 @@ local function updateTitleVisibility(hovered)
  if titleVisible == show then return end
  titleVisible = show
  if show then titleText:Show() else titleText:Hide() end
+ if panel.titleAccent then panel.titleAccent:SetShown(currentDisplayStyle().accent and show or false) end
  if layoutCompactBars then layoutCompactBars() end
 end
 local function refreshHover()
@@ -384,6 +418,13 @@ local function createPanel()
  titleText:SetText("ProfessionBars Forever")
  titleText:SetJustifyH("LEFT");titleText:SetWordWrap(false)
  titleText:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-10,-8)
+ panel.titleAccent=panel:CreateTexture(nil,"ARTWORK")
+ panel.titleAccent:SetTexture("Interface\\Buttons\\WHITE8X8")
+ panel.titleAccent:SetVertexColor(0.80,0.66,0.20,0.9)
+ panel.titleAccent:SetHeight(1)
+ panel.titleAccent:SetPoint("TOPLEFT",panel,"TOPLEFT",10,-26)
+ panel.titleAccent:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-10,-26)
+ panel.titleAccent:Hide()
  panel:SetScript("OnEnter",function(self)
   refreshHover()
   GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
@@ -501,7 +542,7 @@ local function createBar(key)
    self.gainBorder:SetAlpha(0)
    self.gainFillStart=nil
    self.gainFillTarget=nil
-   self:SetBackdropBorderColor(0.55,0.47,0.32,0.95)
+   restoreBarBorder(self)
   end
  end)
  makeMovable(f,"bar:"..key)
@@ -606,6 +647,10 @@ layoutCompactBars=function()
   if entry.group~=lastGroup then
    if PBFDB.showGroupLabels then
     local header=groupHeaders[entry.group]
+    local style=currentDisplayStyle()
+    header:SetText(style.uppercase and string.upper(groupTitles[entry.group]) or groupTitles[entry.group])
+    header:SetTextColor(unpack(style.headingColor))
+    header:SetWidth(PBFDB.width-4);header:SetWordWrap(false)
     local fontPath,_,fontFlags=header:GetFont()
     local size=math.max(8,math.floor(12*PBFDB.groupLabelScale+0.5))
     if fontPath then header:SetFont(fontPath,size,fontFlags) end
@@ -636,8 +681,7 @@ redraw=function()
  local barHeight=math.floor(24*PBFDB.barScale+0.5)
  panel:SetScale(1)
  panel:SetAlpha(1)
- panel:SetBackdropColor(0.07,0.09,0.13,0.90*PBFDB.panelOpacity)
- panel:SetBackdropBorderColor(0.65,0.60,0.51,PBFDB.panelOpacity)
+ applyDisplayStyle()
  panel:SetWidth(PBFDB.width+16)
  local shown={}
  for i,entry in ipairs(entries) do
@@ -651,7 +695,12 @@ redraw=function()
   f.name:SetText(name)
   f.amount:SetText(v.value.."/"..v.max)
   local c=colors[name] or (v.kind=="weapon" and {0.65,0.65,0.7}) or {0.48,0.74,0.54}
-  f.fill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+  local style=currentDisplayStyle()
+  f.fill:SetTexture(style.barTexture)
+  local bg=style.barColor
+  f:SetBackdropColor(bg[1],bg[2],bg[3],bg[4])
+  if not f.gainTime or f.gainTime<=0 then restoreBarBorder(f) end
+  f.name:SetTextColor(0.95,0.95,0.92);f.amount:SetTextColor(0.95,0.95,0.92)
   f.fill:SetVertexColor(c[1],c[2],c[3])
   local targetWidth=math.max(1,(PBFDB.width-4)*math.min(1,v.value/math.max(1,v.max)))
   if f.gainTime and f.gainTime>0 and f.gainFillStart then f.gainFillTarget=targetWidth else f.fill:SetWidth(targetWidth) end
@@ -672,7 +721,7 @@ redraw=function()
   panel:Hide()
   for _,header in ipairs(groupHeaders) do header:Hide() end
  end
- titleText:SetText("ProfessionBars Forever")
+ titleText:SetText(currentDisplayStyle().uppercase and "PROFESSIONS" or "ProfessionBars Forever")
  refreshHover()
 end
 -- Forever 1.60.1 uses modern profession APIs. Prefer the player's actual
@@ -1694,7 +1743,7 @@ local function addNumericInput(parent, y, key, minimum, maximum, percent, intege
 end
 local function createSettings()
  settings=CreateFrame("Frame","PBFSettingsFrame",UIParent,"BackdropTemplate")
- settings:SetWidth(420);settings:SetHeight(660)
+ settings:SetWidth(420);settings:SetHeight(690)
  settings:SetPoint("CENTER",UIParent,"CENTER",0,0)
  settings:SetFrameStrata("DIALOG")
  settings:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
@@ -1711,47 +1760,64 @@ local function createSettings()
  local mode=settings:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
  mode:SetPoint("TOP",settings,"TOP",0,-109)
  settings.modeLabel=mode
- addCheck(settings,"Show optional weapon skills",-131,function(self, arg1) return PBFDB.weapons end,function(v) PBFDB.weapons=v end)
- addCheck(settings,"Flash and +1 on skill gains",-157,function(self, arg1) return PBFDB.glow end,function(v) PBFDB.glow=v; if not v then for _,bar in pairs(bars) do bar.gainTime=0;bar.flash:Hide();bar.gainShine:SetAlpha(0);bar.gainBorder:SetAlpha(0);bar.gainFillStart=nil;bar.gainFillTarget=nil;bar:SetBackdropBorderColor(0.55,0.47,0.32,0.95) end;redraw() end end)
- addCheck(settings,"Lock bar positions",-183,function(self, arg1) return PBFDB.locked end,function(v) PBFDB.locked=v end)
- addCheck(settings,"Show title (compact panel)",-209,function() return PBFDB.showTitle end,function(v) PBFDB.showTitle=v;titleVisible=nil;refreshHover();redraw() end)
- addCheck(settings,"Title only on hover",-235,function() return PBFDB.titleOnHover end,function(v) PBFDB.titleOnHover=v;titleVisible=nil;refreshHover();redraw() end)
- addCheck(settings,"Show category labels (compact panel)",-261,function() return PBFDB.showGroupLabels end,function(v) PBFDB.showGroupLabels=v;redraw() end)
- addCheck(settings,"Show minimap button",-287,function() return not PBFDB.minimapHidden end,function(v)
+ local styleLabel=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ styleLabel:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-137);styleLabel:SetText("Display style")
+ local styleDropdown=CreateFrame("Frame","PBFDisplayStyleDropdown",settings,"UIDropDownMenuTemplate")
+ styleDropdown:SetPoint("TOPLEFT",settings,"TOPLEFT",198,-128)
+ UIDropDownMenu_SetWidth(styleDropdown,165)
+ UIDropDownMenu_Initialize(styleDropdown,function()
+  for _,key in ipairs(displayStyleOrder) do
+   local style=displayStyles[key]
+   local info=UIDropDownMenu_CreateInfo()
+   info.text=style.name;info.checked=PBFDB.displayStyle==key
+   info.func=function() PBFDB.displayStyle=key;titleVisible=nil;redraw();settings:refresh();CloseDropDownMenus() end
+   UIDropDownMenu_AddButton(info)
+  end
+ end)
+ settings.styleDropdown=styleDropdown
+
+ addCheck(settings,"Show optional weapon skills",-161,function(self, arg1) return PBFDB.weapons end,function(v) PBFDB.weapons=v end)
+ addCheck(settings,"Flash and +1 on skill gains",-187,function(self, arg1) return PBFDB.glow end,function(v) PBFDB.glow=v; if not v then for _,bar in pairs(bars) do bar.gainTime=0;bar.flash:Hide();bar.gainShine:SetAlpha(0);bar.gainBorder:SetAlpha(0);bar.gainFillStart=nil;bar.gainFillTarget=nil;restoreBarBorder(bar) end;redraw() end end)
+ addCheck(settings,"Lock bar positions",-213,function(self, arg1) return PBFDB.locked end,function(v) PBFDB.locked=v end)
+ addCheck(settings,"Show title (compact panel)",-239,function() return PBFDB.showTitle end,function(v) PBFDB.showTitle=v;titleVisible=nil;refreshHover();redraw() end)
+ addCheck(settings,"Title only on hover",-265,function() return PBFDB.titleOnHover end,function(v) PBFDB.titleOnHover=v;titleVisible=nil;refreshHover();redraw() end)
+ addCheck(settings,"Show category labels (compact panel)",-291,function() return PBFDB.showGroupLabels end,function(v) PBFDB.showGroupLabels=v;redraw() end)
+ addCheck(settings,"Show minimap button",-317,function() return not PBFDB.minimapHidden end,function(v)
   PBFDB.minimapHidden=not v;PBFDB.showMinimap=v;placeMinimapButton()
  end)
  local width=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- width:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-341);settings.widthLabel=width
- makeButton(settings,"-",245,-333,42,function(self, arg1) PBFDB.width=math.max(180,PBFDB.width-20);redraw();settings:refresh() end)
- makeButton(settings,"+",295,-333,42,function(self, arg1) PBFDB.width=math.min(400,PBFDB.width+20);redraw();settings:refresh() end)
+ width:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-371);settings.widthLabel=width
+ makeButton(settings,"-",245,-363,42,function(self, arg1) PBFDB.width=math.max(180,PBFDB.width-20);redraw();settings:refresh() end)
+ makeButton(settings,"+",295,-363,42,function(self, arg1) PBFDB.width=math.min(400,PBFDB.width+20);redraw();settings:refresh() end)
  local barScale=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- barScale:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-375);settings.barScaleLabel=barScale
- makeButton(settings,"-",245,-367,42,function() PBFDB.barScale=math.max(0.5,math.floor((PBFDB.barScale-0.1)*10+0.5)/10);redraw();settings:refresh() end)
- makeButton(settings,"+",295,-367,42,function() PBFDB.barScale=math.min(2.5,math.floor((PBFDB.barScale+0.1)*10+0.5)/10);redraw();settings:refresh() end)
+ barScale:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-405);settings.barScaleLabel=barScale
+ makeButton(settings,"-",245,-397,42,function() PBFDB.barScale=math.max(0.5,math.floor((PBFDB.barScale-0.1)*10+0.5)/10);redraw();settings:refresh() end)
+ makeButton(settings,"+",295,-397,42,function() PBFDB.barScale=math.min(2.5,math.floor((PBFDB.barScale+0.1)*10+0.5)/10);redraw();settings:refresh() end)
  local barOpacity=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- barOpacity:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-409);settings.barOpacityLabel=barOpacity
- makeButton(settings,"-",245,-401,42,function() PBFDB.barOpacity=math.max(0.2,math.floor(PBFDB.barOpacity*20+0.5)/20-0.05);redraw();settings:refresh() end)
- makeButton(settings,"+",295,-401,42,function() PBFDB.barOpacity=math.min(1,math.floor(PBFDB.barOpacity*20+0.5)/20+0.05);redraw();settings:refresh() end)
+ barOpacity:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-439);settings.barOpacityLabel=barOpacity
+ makeButton(settings,"-",245,-431,42,function() PBFDB.barOpacity=math.max(0.2,math.floor(PBFDB.barOpacity*20+0.5)/20-0.05);redraw();settings:refresh() end)
+ makeButton(settings,"+",295,-431,42,function() PBFDB.barOpacity=math.min(1,math.floor(PBFDB.barOpacity*20+0.5)/20+0.05);redraw();settings:refresh() end)
  local panelOpacity=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- panelOpacity:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-443);settings.panelOpacityLabel=panelOpacity
- makeButton(settings,"-",245,-435,42,function() PBFDB.panelOpacity=math.max(0,math.floor(PBFDB.panelOpacity*20+0.5)/20-0.05);redraw();settings:refresh() end)
- makeButton(settings,"+",295,-435,42,function() PBFDB.panelOpacity=math.min(1,math.floor(PBFDB.panelOpacity*20+0.5)/20+0.05);redraw();settings:refresh() end)
- addNumericInput(settings,-333,"width",180,400,false,true)
- addNumericInput(settings,-367,"barScale",0.5,2.5,false,false)
- addNumericInput(settings,-401,"barOpacity",0.2,1,true,true)
- addNumericInput(settings,-435,"panelOpacity",0,1,true,true)
+ panelOpacity:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-473);settings.panelOpacityLabel=panelOpacity
+ makeButton(settings,"-",245,-465,42,function() PBFDB.panelOpacity=math.max(0,math.floor(PBFDB.panelOpacity*20+0.5)/20-0.05);redraw();settings:refresh() end)
+ makeButton(settings,"+",295,-465,42,function() PBFDB.panelOpacity=math.min(1,math.floor(PBFDB.panelOpacity*20+0.5)/20+0.05);redraw();settings:refresh() end)
+ addNumericInput(settings,-363,"width",180,400,false,true)
+ addNumericInput(settings,-397,"barScale",0.5,2.5,false,false)
+ addNumericInput(settings,-431,"barOpacity",0.2,1,true,true)
+ addNumericInput(settings,-465,"panelOpacity",0,1,true,true)
  local groupLabelSize=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- groupLabelSize:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-477);settings.groupLabelSizeLabel=groupLabelSize
- makeButton(settings,"-",245,-469,42,function() PBFDB.groupLabelScale=math.max(0.7,math.floor((PBFDB.groupLabelScale-0.1)*10+0.5)/10);redraw();settings:refresh() end)
- makeButton(settings,"+",295,-469,42,function() PBFDB.groupLabelScale=math.min(2,math.floor((PBFDB.groupLabelScale+0.1)*10+0.5)/10);redraw();settings:refresh() end)
- makeButton(settings,"Reset Positions",120,-545,180,function(self, arg1) PBFDB.positions={};setPosition(panel,"panel",0,80);redraw();chat("Bar positions reset") end)
- makeButton(settings,"Choose Bars & Order",22,-511,376,function() barPicker:Show();barPicker:refresh() end)
- makeButton(settings,"Recipe Finder",22,-575,180,function() toggleRecipeFinder() end)
- makeButton(settings,"Client Catalog",218,-575,180,function() if type(PBFToggleCandidateCatalog)=="function" then PBFToggleCandidateCatalog() end end)
+ groupLabelSize:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-507);settings.groupLabelSizeLabel=groupLabelSize
+ makeButton(settings,"-",245,-499,42,function() PBFDB.groupLabelScale=math.max(0.7,math.floor((PBFDB.groupLabelScale-0.1)*10+0.5)/10);redraw();settings:refresh() end)
+ makeButton(settings,"+",295,-499,42,function() PBFDB.groupLabelScale=math.min(2,math.floor((PBFDB.groupLabelScale+0.1)*10+0.5)/10);redraw();settings:refresh() end)
+ makeButton(settings,"Reset Positions",120,-575,180,function(self, arg1) PBFDB.positions={};setPosition(panel,"panel",0,80);redraw();chat("Bar positions reset") end)
+ makeButton(settings,"Choose Bars & Order",22,-541,376,function() barPicker:Show();barPicker:refresh() end)
+ makeButton(settings,"Recipe Finder",22,-605,180,function() toggleRecipeFinder() end)
+ makeButton(settings,"Client Catalog",218,-605,180,function() if type(PBFToggleCandidateCatalog)=="function" then PBFToggleCandidateCatalog() end end)
  local note=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- note:SetPoint("TOP",settings,"TOP",0,-610);note:SetWidth(375)
+ note:SetPoint("TOP",settings,"TOP",0,-640);note:SetWidth(375)
  note:SetText("Recipe Finder: also right-click a profession bar or the minimap icon. Catalog data is unverified.")
  settings.refresh=function(self, arg1) settings.modeLabel:SetText("Display: "..PBFDB.mode)
+  UIDropDownMenu_SetText(self.styleDropdown,currentDisplayStyle().name)
   settings.widthLabel:SetText("Bar width: "..PBFDB.width)
   settings.barScaleLabel:SetText("Bar height scale: "..PBFDB.barScale)
   settings.barOpacityLabel:SetText("Bar opacity: "..math.floor(PBFDB.barOpacity*100+0.5).."%")

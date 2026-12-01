@@ -59,7 +59,7 @@ assert(order.list()[1].name=="Mining")
 local text={shown=true}
 function text:Show() self.shown=true end
 function text:Hide() self.shown=false end
-local titleEnv={titleText=text,PBFDB={showTitle=false,titleOnHover=true}}
+local titleEnv={titleText=text,panel={},currentDisplayStyle=function() return {} end,PBFDB={showTitle=false,titleOnHover=true}}
 local title=run(section("local titleVisible = nil","local function refreshHover()")..
  "\nreturn updateTitleVisibility",titleEnv)
 title(true);assert(not text.shown)
