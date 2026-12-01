@@ -22,7 +22,7 @@ end
 local panel,title=frame(),frame()
 panel.titleAccent=frame()
 local env=setmetatable({panel=panel,titleText=title,PBFDB={displayStyle="classic",panelOpacity=0.5,showTitle=true}},{__index=_G})
-local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn {current=currentDisplayStyle,apply=applyDisplayStyle,border=restoreBarBorder,font=applyDisplayFont,text=displayText,barColor=displayBarColor}"))
+local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn {current=currentDisplayStyle,apply=applyDisplayStyle,border=restoreBarBorder,font=applyDisplayFont,text=displayText,barColor=displayBarColor,texture=applyProfessionTexture}"))
 setfenv(chunk,env);local api=chunk()
 api.apply()
 assert(panel.backdrop.edgeSize==12 and panel.background[4]==0.45)
@@ -75,3 +75,24 @@ env.PBFDB.fontColor="ivory";api.font(bar,12,{1,1,1})
 assert(bar.textColor[1]==1 and bar.textColor[3]==0.82)
 assert(bar.shadow[4]==1 and bar.shadowOffset[1]==1 and bar.shadowOffset[2]==-1)
 print("Darker bar palettes and high-contrast text shadow tests passed")
+
+local fill={SetAtlas=function(self,atlas) self.atlas=atlas end,
+ SetTexCoord=function(self,...) self.coords={...} end,
+ SetVertexColor=function(self,...) self.color={...} end}
+env.PBFDB.barPalette="textures"
+env.C_Texture={GetAtlasInfo=function(atlas)
+ if atlas=="Skillbar_Fill_Flipbook_Leatherworking" then
+  return {height=1020,leftTexCoord=0.2,rightTexCoord=0.8,topTexCoord=0.1,bottomTexCoord=0.9}
+ end
+end}
+assert(api.texture(fill,"Leatherworking"))
+assert(fill.atlas=="Skillbar_Fill_Flipbook_Leatherworking")
+assert(math.abs(fill.coords[2]-0.5)<0.00001)
+assert(math.abs(fill.coords[4]-(0.1+0.8/30))<0.00001)
+assert(fill.color[1]==0.75)
+assert(not api.texture(fill,"Axes"))
+assert(api.barColor(base)[1]==base[1]*0.38)
+env.C_Texture.GetAtlasInfo=function() error("unavailable") end
+assert(not api.texture(fill,"Skinning"))
+env.PBFDB.barPalette="profession";assert(not api.texture(fill,"Leatherworking"))
+print("Native profession atlas cropping and unavailable-artwork fallback tests passed")

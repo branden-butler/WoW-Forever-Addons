@@ -332,6 +332,7 @@ local displayColors={
 local barPalettes={
  {key="style",name="Style default"},
  {key="profession",name="Original Profession"},
+ {key="textures",name="Profession Textures"},
  {key="dark",name="Dark Profession"},
  {key="steel",name="Slate",rgb={0.19,0.24,0.30}},
  {key="navy",name="Midnight Blue",rgb={0.08,0.20,0.34}},
@@ -343,9 +344,24 @@ local barPalettes={
 local function displayBarColor(base)
  local key=PBFDB.barPalette or "style"
  if key=="style" then key=PBFDB.displayStyle=="tracker" and "dark" or "profession" end
+ if key=="textures" then key="dark" end
  if key=="dark" then return {base[1]*0.38,base[2]*0.38,base[3]*0.38} end
  for _,palette in ipairs(barPalettes) do if palette.key==key and palette.rgb then return palette.rgb end end
  return base
+end
+-- Native profession fills are flipbook atlases. Crop one 34px frame, not the whole sheet.
+local function applyProfessionTexture(fill,name)
+ if PBFDB.barPalette~="textures" or not C_Texture or type(C_Texture.GetAtlasInfo)~="function" then return false end
+ local atlas="Skillbar_Fill_Flipbook_"..name:gsub("%s","")
+ local ok,info=pcall(C_Texture.GetAtlasInfo,atlas)
+ if not ok or type(info)~="table" or type(info.height)~="number" or info.height<34 then return false end
+ local l,r,t,b=info.leftTexCoord,info.rightTexCoord,info.topTexCoord,info.bottomTexCoord
+ if type(l)~="number" or type(r)~="number" or type(t)~="number" or type(b)~="number" then return false end
+ local applied=pcall(fill.SetAtlas,fill,atlas,false)
+ if not applied then return false end
+ fill:SetTexCoord(l,l+(r-l)/2,t,t+(b-t)*34/info.height)
+ fill:SetVertexColor(0.75,0.75,0.75)
+ return true
 end
 local function displayText(text,heading)
  if PBFDB.fontCase=="uppercase" or (PBFDB.fontCase~="normal" and heading and currentDisplayStyle().uppercase) then
@@ -761,6 +777,7 @@ redraw=function()
   local c=colors[name] or (v.kind=="weapon" and {0.65,0.65,0.7}) or {0.48,0.74,0.54}
   local style=currentDisplayStyle()
   f.fill:SetTexture(style.barTexture)
+  f.fill:SetTexCoord(0,1,0,1)
   local bg=style.barColor
   f:SetBackdropColor(bg[1],bg[2],bg[3],bg[4])
   if not f.gainTime or f.gainTime<=0 then restoreBarBorder(f) end
@@ -768,6 +785,7 @@ redraw=function()
   applyDisplayFont(f.amount,PBFDB.barFontSize or 12,{0.95,0.95,0.92})
   c=displayBarColor(c)
   f.fill:SetVertexColor(c[1],c[2],c[3])
+  applyProfessionTexture(f.fill,name)
   local targetWidth=math.max(1,(PBFDB.width-4)*math.min(1,v.value/math.max(1,v.max)))
   if f.gainTime and f.gainTime>0 and f.gainFillStart then f.gainFillTarget=targetWidth else f.fill:SetWidth(targetWidth) end
   f:SetParent(UIParent);f:EnableMouse(true)
