@@ -316,6 +316,7 @@ local function defaults()
  if not PBFDB.positions then PBFDB.positions={} end
  if type(PBFDB.windowPositions)~="table" then PBFDB.windowPositions={} end
  if type(PBFDB.hiddenBars)~="table" then PBFDB.hiddenBars={} end
+ if type(PBFDB.barOrder)~="table" then PBFDB.barOrder={} end
  if not PBFDB.known then PBFDB.known={} end
  if not PBFDB.scanned then PBFDB.scanned={} end
  if type(PBFDB.recipeSnapshots)~="table" then PBFDB.recipeSnapshots={} end
@@ -381,8 +382,17 @@ local function createPanel()
  titleText=panel:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
  titleText:SetPoint("TOPLEFT",panel,"TOPLEFT",10,-8)
  titleText:SetText("ProfessionBars Forever")
- panel:SetScript("OnEnter",refreshHover)
- panel:SetScript("OnLeave",refreshHover)
+ titleText:SetJustifyH("LEFT");titleText:SetWordWrap(false)
+ titleText:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-10,-8)
+ panel:SetScript("OnEnter",function(self)
+  refreshHover()
+  GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+  GameTooltip:AddLine("ProfessionBars Forever")
+  GameTooltip:AddLine(PBFDB.locked and "Positions locked" or "Drag to move",1,1,1)
+  GameTooltip:AddLine("Settings: /profbar",1,1,1)
+  GameTooltip:Show()
+ end)
+ panel:SetScript("OnLeave",function() GameTooltip:Hide();refreshHover() end)
  panel:SetScript("OnUpdate",function(self,elapsed)
   self.hoverElapsed=(self.hoverElapsed or 0)+elapsed
   if self.hoverElapsed>=0.08 then self.hoverElapsed=0;refreshHover() end
@@ -500,18 +510,18 @@ local function createBar(key)
   GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
   GameTooltip:AddLine(key)
   addRankTooltip(key,skills[key])
-  GameTooltip:AddLine(weaponNames[key] and "Left-click: Open Character pane (select Skills manually)" or "Left-click: Open profession",0.85,0.9,0.7)
-  if not weaponNames[key] then GameTooltip:AddLine("Right-click: Recipe Finder",0.85,0.9,0.7) end
+  GameTooltip:AddLine((weaponNames[key] or key=="Lockpicking") and "Left-click: Open Character pane (select Skills manually)" or "Left-click: Open profession",0.85,0.9,0.7)
+  if not weaponNames[key] and key~="Lockpicking" then GameTooltip:AddLine("Right-click: Recipe Finder",0.85,0.9,0.7) end
   GameTooltip:AddLine("Alt+right-click: trainer directory",0.8,0.8,0.6)
   if hasTomTom() then GameTooltip:AddLine("Alt+left-click: optional TomTom waypoint",0.8,0.8,0.6) end
   GameTooltip:Show()
  end)
  f:SetScript("OnLeave",function() GameTooltip:Hide(); if PBFDB.mode=="compact" then refreshHover() end end)
  f:SetScript("OnMouseUp",function(self,button)
-  if button=="LeftButton" then if self.suppressClick then self.suppressClick=false elseif IsAltKeyDown and IsAltKeyDown() then (function() if hasTomTom() then waypointForProfession(key,skills[key]) else showTrainerDirectory(key) end end)() else if weaponNames[key] then openCharacterSkills() else openNativeProfession(key) end end end
+  if button=="LeftButton" then if self.suppressClick then self.suppressClick=false elseif IsAltKeyDown and IsAltKeyDown() then (function() if hasTomTom() then waypointForProfession(key,skills[key]) else showTrainerDirectory(key) end end)() else if weaponNames[key] or key=="Lockpicking" then openCharacterSkills() else openNativeProfession(key) end end end
   if button=="RightButton" then
    if IsAltKeyDown and IsAltKeyDown() then showTrainerDirectory(key)
-   elseif not weaponNames[key] and showRecipeFinder then showRecipeFinder(key)
+   elseif not weaponNames[key] and key~="Lockpicking" and showRecipeFinder then showRecipeFinder(key)
    end
   end
  end)
@@ -523,7 +533,7 @@ local function sortedKeys(t)
  table.sort(a); return a
 end
 -- Stable category ordering regardless of whether headings are displayed.
-local secondaryProfessions={Cooking=true,["First Aid"]=true,Fishing=true,Archaeology=true}
+local secondaryProfessions={Cooking=true,["First Aid"]=true,Fishing=true,Archaeology=true,Lockpicking=true}
 local groupTitles={"Primary Professions","Secondary Professions","Skills"}
 local groupHeaders={}
 local function groupFor(name,v)
@@ -531,20 +541,46 @@ local function groupFor(name,v)
  if secondaryProfessions[name] then return 2 end
  return 1
 end
-local function orderedVisibleSkills()
+local function orderedVisibleSkills(includeAll)
  local grouped={{},{},{}}
+ local ranks={}
+ for i,name in ipairs(PBFDB.barOrder or {}) do
+  if type(name)=="string" and not ranks[name] then ranks[name]=i end
+ end
  for name,v in pairs(skills) do
-  if (v.kind=="profession" or PBFDB.weapons) and not PBFDB.hiddenBars[name] then
+  if includeAll or ((v.kind=="profession" or PBFDB.weapons) and not PBFDB.hiddenBars[name]) then
    local group=groupFor(name,v)
    table.insert(grouped[group],name)
   end
  end
  local result={}
  for group=1,3 do
-  table.sort(grouped[group])
+  table.sort(grouped[group],function(a,b)
+   if ranks[a] and ranks[b] then return ranks[a]<ranks[b] end
+   if ranks[a] or ranks[b] then return ranks[a]~=nil end
+   return a<b
+  end)
   for _,name in ipairs(grouped[group]) do table.insert(result,{name=name,group=group}) end
  end
  return result
+end
+-- Reorder within a category, including hidden bars, without changing visibility.
+local function moveSkill(name,delta)
+ local entries=orderedVisibleSkills(true)
+ local index
+ for i,entry in ipairs(entries) do if entry.name==name then index=i;break end end
+ if not index or (delta~=-1 and delta~=1) then return false end
+ local target=index+delta
+ if not entries[target] or entries[target].group~=entries[index].group then return false end
+ entries[index],entries[target]=entries[target],entries[index]
+ local order,seen={},{}
+ for _,entry in ipairs(entries) do order[#order+1]=entry.name;seen[entry.name]=true end
+ -- Retain preferences for temporarily unavailable skills.
+ for _,saved in ipairs(PBFDB.barOrder or {}) do
+  if type(saved)=="string" and not seen[saved] then order[#order+1]=saved;seen[saved]=true end
+ end
+ PBFDB.barOrder=order
+ return true
 end
 local function ensureGroupHeaders()
  if groupHeaders[1] then return end
@@ -636,8 +672,7 @@ redraw=function()
   panel:Hide()
   for _,header in ipairs(groupHeaders) do header:Hide() end
  end
- if #entries==0 then titleText:SetText("ProfessionBars Forever - no professions detected (/profbar debug)")
- else titleText:SetText("ProfessionBars Forever  |  "..(PBFDB.locked and "LOCKED" or "Drag to move")) end
+ titleText:SetText("ProfessionBars Forever")
  refreshHover()
 end
 -- Forever 1.60.1 uses modern profession APIs. Prefer the player's actual
@@ -645,6 +680,41 @@ end
 local scanSource="none"
 local function collectProfessions()
  local found={}
+ -- Class skills are not necessarily included in GetProfessions' six slots.
+ local function readLockpicking(countFn,infoFn)
+  if type(countFn)~="function" or type(infoFn)~="function" then return end
+  local ok,n=pcall(countFn)
+  if not ok or type(n)~="number" then return end
+  for i=1,n do
+   local good,a,b,c,d,e,f,g,h=pcall(infoFn,i)
+   if good then
+    local name,header,rank,cap
+    if type(a)=="table" then
+     name=a.skillName or a.name;header=a.isHeader
+     rank=a.skillLevel or a.rank;cap=a.maxSkillLevel or a.maxRank
+    else name=a;header=b;rank=d;cap=h end
+    if name=="Lockpicking" and not header and type(rank)=="number" and rank>=0 and type(cap)=="number" and cap>0 then
+     found[name]={value=rank,max=cap,kind="profession"}
+    end
+   end
+  end
+ end
+ local function supplement()
+  if C_SkillInfo then
+   -- Direct lookup also works when the skill's UI header is collapsed.
+   if type(C_SkillInfo.GetSkillLineInfoByID)=="function" then
+    local ok,info=pcall(C_SkillInfo.GetSkillLineInfoByID,633)
+    if ok and type(info)=="table" and not info.isHeader then
+     local rank,cap=info.rank or info.skillLevel,info.maxRank or info.maxSkillLevel
+     if type(rank)=="number" and rank>=0 and type(cap)=="number" and cap>0 then
+      found.Lockpicking={value=rank,max=cap,kind="profession"}
+     end
+    end
+   end
+   readLockpicking(C_SkillInfo.GetNumSkillLines,C_SkillInfo.GetSkillLineInfo)
+  end
+  readLockpicking(GetNumSkillLines,GetSkillLineInfo)
+ end
  local function add(name,rank,cap)
   if type(name)=="string" and professions[name] and type(rank)=="number" and type(cap)=="number" and cap>0 and rank>=0 then
    found[name]={value=rank,max=cap,kind="profession"}
@@ -663,7 +733,7 @@ local function collectProfessions()
    end
   end
  end
- if next(found) then return found,"GetProfessions/GetProfessionInfo" end
+ if next(found) then supplement();return found,"GetProfessions/GetProfessionInfo" end
  -- Backup: scan modern skill lines explicitly associated with learned professions.
  if C_TradeSkillUI and type(C_TradeSkillUI.GetAllProfessionTradeSkillLines)=="function"
   and type(C_TradeSkillUI.GetProfessionInfoBySkillLineID)=="function" then
@@ -677,7 +747,7 @@ local function collectProfessions()
    end
   end
  end
- if next(found) then return found,"C_TradeSkillUI.GetAllProfessionTradeSkillLines" end
+ if next(found) then supplement();return found,"C_TradeSkillUI.GetAllProfessionTradeSkillLines" end
  -- Last fallback for classic-compatible skill lists.
  if type(GetNumSkillLines)=="function" and type(GetSkillLineInfo)=="function" then
   local ok,n=pcall(GetNumSkillLines)
@@ -688,6 +758,7 @@ local function collectProfessions()
    end
   end
  end
+ supplement()
  return found,next(found) and "GetSkillLineInfo" or "none"
 end
 local function scanSkills(initial)
@@ -1525,7 +1596,7 @@ local function addCheck(parent,label,y,get,set)
 end
 local function createBarPicker()
  barPicker=CreateFrame("Frame","PBFBarPicker",UIParent,"BackdropTemplate")
- barPicker:SetSize(350,460)
+ barPicker:SetSize(400,460)
  barPicker:SetPoint("CENTER",UIParent,"CENTER",430,0)
  barPicker:SetFrameStrata("DIALOG")
  barPicker:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
@@ -1533,34 +1604,45 @@ local function createBarPicker()
  barPicker:SetScript("OnDragStart",function(self) self:StartMoving() end)
  barPicker:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
  local title=barPicker:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
- title:SetPoint("TOP",barPicker,"TOP",0,-18);title:SetText("Visible Skill Bars")
- makeButton(barPicker,"X",308,-12,25,function() barPicker:Hide() end)
+ title:SetPoint("TOP",barPicker,"TOP",0,-18);title:SetText("Visible Bars & Order")
+ makeButton(barPicker,"X",358,-12,25,function() barPicker:Hide() end)
  local hint=barPicker:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- hint:SetPoint("TOP",barPicker,"TOP",0,-45);hint:SetText("Check the bars you want to display.")
+ hint:SetPoint("TOP",barPicker,"TOP",0,-45);hint:SetText("Check to display. Up/Down reorders within each category.")
  barPicker.rows={}
  for i=1,12 do
   local cb=CreateFrame("CheckButton",nil,barPicker,"UICheckButtonTemplate")
   cb:SetSize(24,24);cb:SetPoint("TOPLEFT",barPicker,"TOPLEFT",23,-65-(i-1)*28)
   local label=barPicker:CreateFontString(nil,"OVERLAY","GameFontHighlight")
-  label:SetPoint("LEFT",cb,"RIGHT",7,0)
+  label:SetPoint("LEFT",cb,"RIGHT",7,0);label:SetWidth(217);label:SetJustifyH("LEFT")
   cb:SetScript("OnClick",function(self)
    if self.skillName then PBFDB.hiddenBars[self.skillName]=not self:GetChecked();redraw() end
   end)
-  barPicker.rows[i]={check=cb,label=label}
+  local up=makeButton(barPicker,"Up",294,-65-(i-1)*28,38,function()
+   if cb.skillName and moveSkill(cb.skillName,-1) then redraw();barPicker:refresh() end
+  end)
+  local down=makeButton(barPicker,"Down",335,-65-(i-1)*28,43,function()
+   if cb.skillName and moveSkill(cb.skillName,1) then redraw();barPicker:refresh() end
+  end)
+  barPicker.rows[i]={check=cb,label=label,up=up,down=down}
  end
  barPicker.page=1
  local pageLabel=barPicker:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
  pageLabel:SetPoint("BOTTOM",barPicker,"BOTTOM",0,45)
  barPicker.refresh=function(self)
-  local names=sortedKeys(skills)
-  local totalPages=math.max(1,math.ceil(#names/12))
+  local entries=orderedVisibleSkills(true)
+  local totalPages=math.max(1,math.ceil(#entries/12))
   self.page=math.max(1,math.min(self.page,totalPages))
   for i,row in ipairs(self.rows) do
-   local name=names[(self.page-1)*12+i]
+   local index=(self.page-1)*12+i
+   local entry=entries[index]
+   local name=entry and entry.name
    if name then
     row.check.skillName=name;row.check:SetChecked(not PBFDB.hiddenBars[name]);row.check:Show()
     row.label:SetText(name);row.label:Show()
-   else row.check.skillName=nil;row.check:Hide();row.label:Hide() end
+    row.up:Show();row.down:Show()
+    row.up:SetEnabled(entries[index-1]~=nil and entries[index-1].group==entry.group)
+    row.down:SetEnabled(entries[index+1]~=nil and entries[index+1].group==entry.group)
+   else row.check.skillName=nil;row.check:Hide();row.label:Hide();row.up:Hide();row.down:Hide() end
   end
   pageLabel:SetText("Page "..self.page.." of "..totalPages)
  end
@@ -1632,7 +1714,7 @@ local function createSettings()
  addCheck(settings,"Show optional weapon skills",-131,function(self, arg1) return PBFDB.weapons end,function(v) PBFDB.weapons=v end)
  addCheck(settings,"Flash and +1 on skill gains",-157,function(self, arg1) return PBFDB.glow end,function(v) PBFDB.glow=v; if not v then for _,bar in pairs(bars) do bar.gainTime=0;bar.flash:Hide();bar.gainShine:SetAlpha(0);bar.gainBorder:SetAlpha(0);bar.gainFillStart=nil;bar.gainFillTarget=nil;bar:SetBackdropBorderColor(0.55,0.47,0.32,0.95) end;redraw() end end)
  addCheck(settings,"Lock bar positions",-183,function(self, arg1) return PBFDB.locked end,function(v) PBFDB.locked=v end)
- addCheck(settings,"Show panel title",-209,function() return PBFDB.showTitle end,function(v) PBFDB.showTitle=v;titleVisible=nil;refreshHover();redraw() end)
+ addCheck(settings,"Show title (compact panel)",-209,function() return PBFDB.showTitle end,function(v) PBFDB.showTitle=v;titleVisible=nil;refreshHover();redraw() end)
  addCheck(settings,"Title only on hover",-235,function() return PBFDB.titleOnHover end,function(v) PBFDB.titleOnHover=v;titleVisible=nil;refreshHover();redraw() end)
  addCheck(settings,"Show category labels (compact panel)",-261,function() return PBFDB.showGroupLabels end,function(v) PBFDB.showGroupLabels=v;redraw() end)
  addCheck(settings,"Show minimap button",-287,function() return not PBFDB.minimapHidden end,function(v)
@@ -1663,7 +1745,7 @@ local function createSettings()
  makeButton(settings,"-",245,-469,42,function() PBFDB.groupLabelScale=math.max(0.7,math.floor((PBFDB.groupLabelScale-0.1)*10+0.5)/10);redraw();settings:refresh() end)
  makeButton(settings,"+",295,-469,42,function() PBFDB.groupLabelScale=math.min(2,math.floor((PBFDB.groupLabelScale+0.1)*10+0.5)/10);redraw();settings:refresh() end)
  makeButton(settings,"Reset Positions",120,-545,180,function(self, arg1) PBFDB.positions={};setPosition(panel,"panel",0,80);redraw();chat("Bar positions reset") end)
- makeButton(settings,"Choose Visible Bars",22,-511,376,function() barPicker:Show();barPicker:refresh() end)
+ makeButton(settings,"Choose Bars & Order",22,-511,376,function() barPicker:Show();barPicker:refresh() end)
  makeButton(settings,"Recipe Finder",22,-575,180,function() toggleRecipeFinder() end)
  makeButton(settings,"Client Catalog",218,-575,180,function() if type(PBFToggleCandidateCatalog)=="function" then PBFToggleCandidateCatalog() end end)
  local note=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
