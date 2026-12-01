@@ -12,4 +12,5 @@ SeedCooking.lua
 TrainerData.lua
 CatalogData.lua
 CatalogUI.lua
+SetupProfiles.lua
 ProfessionBarsForever.lua

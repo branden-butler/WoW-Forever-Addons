@@ -1944,6 +1944,75 @@ local function showFontSettings()
  frame:SetScript("OnShow",function(self) self:refresh() end)
  frame:refresh()
 end
+local setupSettings
+local function showSetupSettings()
+ if setupSettings then setupSettings:Show();setupSettings:refresh();return end
+ local frame=CreateFrame("Frame","PBFSavedSetups",UIParent,"BackdropTemplate")
+ setupSettings=frame
+ frame:SetSize(440,350);frame:SetPoint("CENTER",UIParent,"CENTER",0,0);frame:SetFrameStrata("DIALOG")
+ frame:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
+ frame:EnableMouse(true);frame:SetMovable(true);frame:RegisterForDrag("LeftButton")
+ frame:SetScript("OnDragStart",function(self) self:StartMoving() end)
+ frame:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
+ local heading=frame:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+ heading:SetPoint("TOP",frame,"TOP",0,-20);heading:SetText("Saved Setups")
+ makeButton(frame,"X",400,-13,24,function() frame:Hide() end)
+ local selected=PBFAccountDB.sharedDisplaySetup
+ local dropdown=CreateFrame("Frame",nil,frame,"UIDropDownMenuTemplate")
+ dropdown:SetPoint("TOPLEFT",frame,"TOPLEFT",9,-61);UIDropDownMenu_SetWidth(dropdown,370)
+ local nameBox=CreateFrame("EditBox",nil,frame,"InputBoxTemplate")
+ nameBox:SetPoint("TOPLEFT",frame,"TOPLEFT",31,-117);nameBox:SetSize(377,24)
+ nameBox:SetAutoFocus(false);nameBox:SetMaxLetters(40)
+ local label=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ label:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-98);label:SetText("Setup name (save again to update an existing setup)")
+ local function apply()
+  defaults();titleVisible=nil
+  setPosition(panel,"panel",0,80);redraw();placeMinimapButton()
+  if settings then settings:refresh() end
+  if barPicker and barPicker:IsShown() then barPicker:refresh() end
+  if fontSettings and fontSettings:IsShown() then fontSettings:refresh() end
+ end
+ UIDropDownMenu_Initialize(dropdown,function()
+  for _,name in ipairs(PBFSetupProfiles:List(PBFAccountDB)) do
+   local info=UIDropDownMenu_CreateInfo();info.text=name;info.checked=selected==name
+   info.func=function() selected=name;nameBox:SetText(name);frame:refresh();CloseDropDownMenus() end
+   UIDropDownMenu_AddButton(info)
+  end
+ end)
+ makeButton(frame,"Save Current",25,-155,120,function()
+  local ok,name=PBFSetupProfiles:Save(PBFAccountDB,PBFDB,nameBox:GetText())
+  if not ok then chat(name);return end
+  selected=name;nameBox:SetText(name);nameBox:ClearFocus();frame:refresh();chat("Saved setup: "..name)
+ end)
+ makeButton(frame,"Load",156,-155,120,function()
+  local ok,reason=PBFSetupProfiles:Load(PBFAccountDB,PBFDB,selected)
+  if ok then apply();chat("Loaded setup: "..selected) else chat(reason) end
+ end)
+ makeButton(frame,"Delete",287,-155,120,function()
+  if selected and PBFSetupProfiles:Remove(PBFAccountDB,selected) then
+   selected=nil;nameBox:SetText("");frame:refresh()
+  end
+ end)
+ local shared=addCheck(frame,"Use this setup on all characters",-202,
+  function() return selected~=nil and PBFAccountDB.sharedDisplaySetup==selected end,
+  function(value)
+   if value then
+    if not selected or not PBFSetupProfiles:SetShared(PBFAccountDB,selected) then chat("Save or select a setup first.")
+    else PBFSetupProfiles:Load(PBFAccountDB,PBFDB,selected);apply() end
+   elseif selected and PBFAccountDB.sharedDisplaySetup==selected then PBFSetupProfiles:SetShared(PBFAccountDB,nil) end
+   frame:refresh()
+  end)
+ local note=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ note:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-248);note:SetWidth(390)
+ note:SetText("Setups are available to every character. A shared setup loads at login. Save again to share later changes. Recipe knowledge and observations stay separate.")
+ frame.refresh=function(self)
+  UIDropDownMenu_SetText(dropdown,selected or "Select a saved setup")
+  shared:SetChecked(selected~=nil and PBFAccountDB.sharedDisplaySetup==selected)
+ end
+ if selected then nameBox:SetText(selected) end
+ frame:SetScript("OnShow",function(self) self:refresh() end)
+ frame:refresh()
+end
 local function createSettings()
  settings=CreateFrame("Frame","PBFSettingsFrame",UIParent,"BackdropTemplate")
  settings:SetWidth(420);settings:SetHeight(720)
@@ -1978,7 +2047,8 @@ local function createSettings()
   end
  end)
  settings.styleDropdown=styleDropdown
- makeButton(settings,"Fonts & Colors",22,-161,376,showFontSettings)
+ makeButton(settings,"Fonts & Colors",22,-161,180,showFontSettings)
+ makeButton(settings,"Saved Setups",218,-161,180,showSetupSettings)
 
  addCheck(settings,"Show optional weapon skills",-191,function(self, arg1) return PBFDB.weapons end,function(v) PBFDB.weapons=v end)
  addCheck(settings,"Flash and +1 on skill gains",-217,function(self, arg1) return PBFDB.glow end,function(v) PBFDB.glow=v; if not v then for _,bar in pairs(bars) do bar.gainTime=0;bar.flash:Hide();bar.gainShine:SetAlpha(0);bar.gainBorder:SetAlpha(0);bar.gainFillStart=nil;bar.gainFillTarget=nil;restoreBarBorder(bar) end;redraw() end end)
@@ -2365,6 +2435,7 @@ local function initialize()
  PBFCharacterStore:Initialize(PBFAccountDB,PBFDB,{guid=UnitGUID("player"),name=UnitName("player"),realm=GetRealmName(),faction=UnitFactionGroup("player")})
  PBFCharacterStore:RepairRecipeBoundaries(PBFClientCatalog70862)
  PBFDB.recipeKnownByID=PBFCharacterStore:Get().knownByID
+ if PBFSetupProfiles:ApplyStartup(PBFAccountDB,PBFDB) then defaults() end
  seedVerifiedCatalogs();loadFirstSavedProfession();createPanel();createBrowser();createBarPicker();createSettings();createMinimapButton();scanSkills(true);queueKnownSpellScan()
  chat("Loaded. Left-click minimap icon for settings; /profbar opens settings.")
 end
