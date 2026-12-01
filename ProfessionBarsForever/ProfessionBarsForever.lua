@@ -322,8 +322,31 @@ local displayColors={
  {key="gold",name="Blizzard Gold",rgb={1,0.82,0}},
  {key="green",name="Soft Green",rgb={0.60,0.90,0.65}},
  {key="blue",name="Ice Blue",rgb={0.65,0.82,1}},
- {key="gray",name="Light Gray",rgb={0.78,0.78,0.78}}
+ {key="gray",name="Light Gray",rgb={0.78,0.78,0.78}},
+ {key="ivory",name="Ivory",rgb={1,0.96,0.82}},
+ {key="amber",name="Amber",rgb={1,0.75,0.35}},
+ {key="cyan",name="Pale Cyan",rgb={0.72,1,1}},
+ {key="lavender",name="Lavender",rgb={0.88,0.80,1}},
+ {key="rose",name="Soft Rose",rgb={1,0.78,0.82}}
 }
+local barPalettes={
+ {key="style",name="Style default"},
+ {key="profession",name="Original Profession"},
+ {key="dark",name="Dark Profession"},
+ {key="steel",name="Slate",rgb={0.19,0.24,0.30}},
+ {key="navy",name="Midnight Blue",rgb={0.08,0.20,0.34}},
+ {key="forest",name="Forest Green",rgb={0.08,0.25,0.17}},
+ {key="wine",name="Burgundy",rgb={0.29,0.09,0.14}},
+ {key="purple",name="Deep Purple",rgb={0.22,0.13,0.32}},
+ {key="bronze",name="Dark Bronze",rgb={0.29,0.20,0.08}}
+}
+local function displayBarColor(base)
+ local key=PBFDB.barPalette or "style"
+ if key=="style" then key=PBFDB.displayStyle=="tracker" and "dark" or "profession" end
+ if key=="dark" then return {base[1]*0.38,base[2]*0.38,base[3]*0.38} end
+ for _,palette in ipairs(barPalettes) do if palette.key==key and palette.rgb then return palette.rgb end end
+ return base
+end
 local function displayText(text,heading)
  if PBFDB.fontCase=="uppercase" or (PBFDB.fontCase~="normal" and heading and currentDisplayStyle().uppercase) then
   return string.upper(text)
@@ -343,6 +366,7 @@ local function applyDisplayFont(text,size,color)
   if preset.key==PBFDB.fontColor and preset.rgb then color=preset.rgb;break end
  end
  text:SetTextColor(unpack(color))
+ text:SetShadowColor(0,0,0,1);text:SetShadowOffset(1,-1)
 end
 local function restoreBarBorder(bar)
  local c=currentDisplayStyle().barBorder
@@ -742,6 +766,7 @@ redraw=function()
   if not f.gainTime or f.gainTime<=0 then restoreBarBorder(f) end
   applyDisplayFont(f.name,PBFDB.barFontSize or 12,{0.95,0.95,0.92})
   applyDisplayFont(f.amount,PBFDB.barFontSize or 12,{0.95,0.95,0.92})
+  c=displayBarColor(c)
   f.fill:SetVertexColor(c[1],c[2],c[3])
   local targetWidth=math.max(1,(PBFDB.width-4)*math.min(1,v.value/math.max(1,v.max)))
   if f.gainTime and f.gainTime>0 and f.gainFillStart then f.gainFillTarget=targetWidth else f.fill:SetWidth(targetWidth) end
@@ -1787,7 +1812,7 @@ local function showFontSettings()
  if fontSettings then fontSettings:Show();fontSettings:refresh();return end
  local frame=CreateFrame("Frame","PBFFontSettings",UIParent,"BackdropTemplate")
  fontSettings=frame
- frame:SetSize(420,340);frame:SetPoint("CENTER",UIParent,"CENTER",0,0);frame:SetFrameStrata("DIALOG")
+ frame:SetSize(420,380);frame:SetPoint("CENTER",UIParent,"CENTER",0,0);frame:SetFrameStrata("DIALOG")
  frame:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
  frame:EnableMouse(true);frame:SetMovable(true);frame:RegisterForDrag("LeftButton")
  frame:SetScript("OnDragStart",function(self) self:StartMoving() end)
@@ -1798,6 +1823,7 @@ local function showFontSettings()
  local choices={
   {label="Blizzard font",key="displayFont",default="default",options=displayFonts},
   {label="Font color",key="fontColor",default="style",options=displayColors},
+  {label="Bar colors",key="barPalette",default="style",options=barPalettes},
   {label="Capitalization",key="fontCase",default="style",options={
    {key="style",name="Style default"},{key="normal",name="Normal"},{key="uppercase",name="UPPERCASE"}}}
  }
@@ -1828,11 +1854,11 @@ local function showFontSettings()
   makeButton(frame,"+",295,y,42,function() PBFDB[key]=math.min(24,PBFDB[key]+1);redraw();frame:refresh() end)
   addNumericInput(frame,y,key,8,24,false,true)
  end
- sizeControl("Bar font size","barFontSize",-187)
- sizeControl("Header font size","headerFontSize",-224)
+ sizeControl("Bar font size","barFontSize",-224)
+ sizeControl("Header font size","headerFontSize",-261)
  local note=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- note:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-269);note:SetWidth(370)
- note:SetText("Applies to the panel and bars. Headers include the title. Settings save per character.")
+ note:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-306);note:SetWidth(370)
+ note:SetText("For clear contrast: White or Ivory text + Dark Profession, Slate, or Midnight Blue bars. Settings save per character.")
  frame.refresh=function(self)
   for _,entry in ipairs(self.dropdowns) do
    local choice=entry.choice;local key=PBFDB[choice.key] or choice.default

@@ -8,6 +8,8 @@ local function frame()
  function f:SetBackdrop(v) self.backdrop=v end
  function f:SetBackdropColor(...) self.background={...} end
  function f:SetBackdropBorderColor(...) self.border={...} end
+ function f:SetShadowColor(...) self.shadow={...} end
+ function f:SetShadowOffset(...) self.shadowOffset={...} end
  function f:SetFont(...) self.font={...};return true end
  function f:ClearAllPoints() end
  function f:SetPoint(...) end
@@ -20,7 +22,7 @@ end
 local panel,title=frame(),frame()
 panel.titleAccent=frame()
 local env=setmetatable({panel=panel,titleText=title,PBFDB={displayStyle="classic",panelOpacity=0.5,showTitle=true}},{__index=_G})
-local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn {current=currentDisplayStyle,apply=applyDisplayStyle,border=restoreBarBorder,font=applyDisplayFont,text=displayText}"))
+local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn {current=currentDisplayStyle,apply=applyDisplayStyle,border=restoreBarBorder,font=applyDisplayFont,text=displayText,barColor=displayBarColor}"))
 setfenv(chunk,env);local api=chunk()
 api.apply()
 assert(panel.backdrop.edgeSize==12 and panel.background[4]==0.45)
@@ -59,3 +61,17 @@ assert(api.text("First Aid",false)=="First Aid")
 env.PBFDB.displayFont="default";env.PBFDB.fontColor="white";api.font(bar,12,{0,0,0})
 assert(bar.textColor[1]==1 and bar.textColor[2]==1 and bar.font[2]==12)
 print("Blizzard fonts, color presets, independent sizing and capitalization tests passed")
+
+local base={0.7,0.8,0.9}
+env.PBFDB.displayStyle="tracker";env.PBFDB.barPalette=nil
+local dark=api.barColor(base)
+assert(dark[1]<base[1] and dark[2]<base[2] and dark[3]<base[3])
+env.PBFDB.displayStyle="classic";assert(api.barColor(base)==base)
+env.PBFDB.barPalette="dark";assert(api.barColor(base)[3]==0.9*0.38)
+env.PBFDB.barPalette="navy";local navy=api.barColor(base)
+assert(navy[1]==0.08 and navy[3]==0.34)
+env.PBFDB.barPalette="profession";assert(api.barColor(base)==base)
+env.PBFDB.fontColor="ivory";api.font(bar,12,{1,1,1})
+assert(bar.textColor[1]==1 and bar.textColor[3]==0.82)
+assert(bar.shadow[4]==1 and bar.shadowOffset[1]==1 and bar.shadowOffset[2]==-1)
+print("Darker bar palettes and high-contrast text shadow tests passed")
