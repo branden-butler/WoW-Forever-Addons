@@ -692,7 +692,7 @@ local function collectProfessions()
     if type(a)=="table" then
      name=a.skillName or a.name;header=a.isHeader
      rank=a.skillLevel or a.rank;cap=a.maxSkillLevel or a.maxRank
-    else name=a;header=b;rank=d;cap=h end
+    else name=a;header=b;rank=d;cap=g end
     if name=="Lockpicking" and not header and type(rank)=="number" and rank>=0 and type(cap)=="number" and cap>0 then
      found[name]={value=rank,max=cap,kind="profession"}
     end
