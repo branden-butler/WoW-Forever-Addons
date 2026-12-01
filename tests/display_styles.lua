@@ -8,6 +8,9 @@ local function frame()
  function f:SetBackdrop(v) self.backdrop=v end
  function f:SetBackdropColor(...) self.background={...} end
  function f:SetBackdropBorderColor(...) self.border={...} end
+ function f:SetFont(...) self.font={...};return true end
+ function f:ClearAllPoints() end
+ function f:SetPoint(...) end
  function f:SetTextColor(...) self.textColor={...} end
  function f:SetShown(v) self.shown=v end
  function f:IsShown() return self.shown end
@@ -17,7 +20,7 @@ end
 local panel,title=frame(),frame()
 panel.titleAccent=frame()
 local env=setmetatable({panel=panel,titleText=title,PBFDB={displayStyle="classic",panelOpacity=0.5,showTitle=true}},{__index=_G})
-local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn {current=currentDisplayStyle,apply=applyDisplayStyle,border=restoreBarBorder}"))
+local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn {current=currentDisplayStyle,apply=applyDisplayStyle,border=restoreBarBorder,font=applyDisplayFont,text=displayText}"))
 setfenv(chunk,env);local api=chunk()
 api.apply()
 assert(panel.backdrop.edgeSize==12 and panel.background[4]==0.45)
@@ -43,3 +46,16 @@ env.PBFDB.barOrder={"Mining","Alchemy"};env.PBFDB.showTitle=false;env.PBFDB.widt
 env.PBFDB.displayStyle="tracker";api.apply()
 assert(env.PBFDB.barOrder[1]=="Mining" and env.PBFDB.width==180 and env.PBFDB.showTitle==false)
 print("Display style switching, title accent, opacity and border restoration tests passed")
+
+env.PBFDB.barFontSize=16;env.PBFDB.headerFontSize=20
+env.PBFDB.displayFont="morpheus";env.PBFDB.fontColor="gold";env.PBFDB.fontCase="uppercase"
+api.font(bar,16,{1,1,1});api.apply()
+assert(bar.font[1]=="Fonts\\MORPHEUS.TTF" and bar.font[2]==16)
+assert(title.font[2]==20 and bar.textColor[2]==0.82)
+assert(api.text("First Aid",false)=="FIRST AID")
+env.PBFDB.fontCase="normal";assert(api.text("First Aid",true)=="First Aid")
+env.PBFDB.fontCase="style";assert(api.text("First Aid",true)=="FIRST AID")
+assert(api.text("First Aid",false)=="First Aid")
+env.PBFDB.displayFont="default";env.PBFDB.fontColor="white";api.font(bar,12,{0,0,0})
+assert(bar.textColor[1]==1 and bar.textColor[2]==1 and bar.font[2]==12)
+print("Blizzard fonts, color presets, independent sizing and capitalization tests passed")
