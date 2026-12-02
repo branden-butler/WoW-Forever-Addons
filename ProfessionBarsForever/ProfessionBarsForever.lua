@@ -1778,6 +1778,19 @@ toggleRecipeFinder=function()
  showRecipeFinder(name)
 end
 -- Settings UI and minimap launcher, using legacy-client UI primitives.
+local function settingsClassColor()
+ local _,class=UnitClass("player")
+ local color
+ if C_ClassColor and type(C_ClassColor.GetClassColor)=="function" and class then
+  local ok,value=pcall(C_ClassColor.GetClassColor,class)
+  if ok then color=value end
+ end
+ color=color or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[class])
+ if color and type(color.r)=="number" and type(color.g)=="number" and type(color.b)=="number" then
+  return color.r,color.g,color.b
+ end
+ return 0.82,0.87,0.89
+end
 local function toggleSettings()
  if not settings then return end
  if settings:IsShown() then settings:Hide() else settings:Show() end
@@ -2055,7 +2068,9 @@ local function createSettings()
  local intro=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
  intro:SetPoint("TOPLEFT",settings,"TOPLEFT",22,-45);intro:SetText("Settings  /  Changes apply immediately")
  makeButton(settings,"X",616,-16,26,function() settings:Hide() end)
- local line=settings:CreateTexture(nil,"ARTWORK");line:SetColorTexture(0.72,0.59,0.19,1)
+ local line=settings:CreateTexture(nil,"ARTWORK")
+ settings.divider=line
+ local r,g,b=settingsClassColor();line:SetColorTexture(r,g,b,1)
  line:SetHeight(1);line:SetPoint("TOPLEFT",settings,"TOPLEFT",20,-66);line:SetPoint("TOPRIGHT",settings,"TOPRIGHT",-20,-66)
  settings.content=CreateFrame("Frame",nil,settings)
  settings.content:SetPoint("TOPLEFT",settings,"TOPLEFT",195,-76);settings.content:SetSize(440,490)
@@ -2121,8 +2136,11 @@ local function createSettings()
   elseif key=="bars" then barPicker:Show();barPicker:refresh()
   else key="general";general:Show();self:refresh() end
   self.selectedPage=key
+  local r,g,b=settingsClassColor();self.divider:SetColorTexture(r,g,b,1)
   for tabKey,tab in pairs(self.tabs) do
-   tab:GetFontString():SetTextColor(unpack(tabKey==key and {1,0.82,0.35} or {0.82,0.87,0.89}))
+   if tabKey==key then tab:GetFontString():SetTextColor(r,g,b)
+   else tab:GetFontString():SetTextColor(0.82,0.87,0.89) end
+   tab.accent:SetColorTexture(r,g,b,1)
    tab.accent:SetShown(tabKey==key)
   end
  end
@@ -2130,7 +2148,7 @@ local function createSettings()
   local key=entry[1]
   local tab=makeButton(settings,entry[2],20,-91-(i-1)*43,158,function() settings:selectPage(key) end)
   tab:SetHeight(34)
-  tab.accent=tab:CreateTexture(nil,"OVERLAY");tab.accent:SetColorTexture(0.85,0.68,0.20,1)
+  tab.accent=tab:CreateTexture(nil,"OVERLAY");tab.accent:SetColorTexture(r,g,b,1)
   tab.accent:SetWidth(3);tab.accent:SetPoint("TOPLEFT");tab.accent:SetPoint("BOTTOMLEFT")
   settings.tabs[key]=tab
  end

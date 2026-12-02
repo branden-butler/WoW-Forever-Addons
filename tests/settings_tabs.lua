@@ -4,6 +4,8 @@ local function section(first,last)
  local a=assert(source:find(first,1,true));local b=assert(source:find(last,a,true));return source:sub(a,b-1)
 end
 local methods={}
+function methods:SetColorTexture(...) self.color={...} end
+function methods:SetTextColor(...) self.textColor={...} end
 function methods:SetNormalTexture(value) assert(value~=nil,"nil template texture") end
 function methods:SetPushedTexture(value) assert(value~=nil,"nil template texture") end
 function methods:SetHighlightTexture(value) assert(value~=nil,"nil template texture") end
@@ -44,6 +46,8 @@ function methods:SetFontString(font) self.font=font end
 function methods:GetFontString() self.font=self.font or frame(self);return self.font end
 local root=frame()
 local env={
+ UnitClass=function() return "Mage","MAGE" end,
+ RAID_CLASS_COLORS={MAGE={r=0.25,g=0.78,b=0.92},WARRIOR={r=0.78,g=0.61,b=0.43}},
  UIParent=root,UISpecialFrames={},CreateFrame=function(_,_,parent) return frame(parent) end,
  UIDropDownMenu_SetWidth=function() end,UIDropDownMenu_Initialize=function(frame,callback) frame.initialize=callback end,
  UIDropDownMenu_SetText=function(frame,text) frame.selection=text end,
@@ -99,3 +103,19 @@ end
 assert(settings.pages.general.numericInputs[1]:GetText()=="240")
 assert(settings.pages.appearance.dropdowns[1].dropdown.selection=="Default")
 print("Standalone button labels, populated tabs and launcher-first startup tests passed")
+
+settings:selectPage("general")
+assert(settings.tabs.general:GetFontString().textColor[1]==0.25)
+assert(settings.tabs.general.accent.color[3]==0.92)
+assert(settings.divider.color[2]==0.78)
+env.UnitClass=function() return "Warrior","WARRIOR" end
+settings:selectPage("appearance")
+assert(settings.tabs.appearance:GetFontString().textColor[1]==0.78)
+assert(settings.divider.color[3]==0.43)
+assert(settings.tabs.general:GetFontString().textColor[1]==0.82)
+env.C_ClassColor={GetClassColor=function() return {r=0.1,g=0.2,b=0.3} end}
+settings:selectPage("bars")
+assert(settings.divider.color[1]==0.1)
+env.C_ClassColor=nil;env.RAID_CLASS_COLORS=nil
+settings:selectPage("general");assert(settings.divider.color[1]==0.82)
+print("Current-character class accents, class API fallback and unselected tab colors passed")
