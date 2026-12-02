@@ -1,3 +1,48 @@
+-- Shared modern chrome for the recipe browsing windows.
+PBFModernUI={}
+local Theme=PBFModernUI
+function Theme:ClassColor()
+ local class
+ if type(UnitClass)=="function" then local _;_,class=UnitClass("player") end
+ local color
+ if C_ClassColor and type(C_ClassColor.GetClassColor)=="function" and class then
+  local ok,value=pcall(C_ClassColor.GetClassColor,class);if ok then color=value end
+ end
+ color=color or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[class])
+ if color and type(color.r)=="number" and type(color.g)=="number" and type(color.b)=="number" then return color.r,color.g,color.b end
+ return 0.82,0.87,0.89
+end
+function Theme:ColorCode()
+ local r,g,b=self:ClassColor()
+ return string.format("|cff%02x%02x%02x",math.floor(r*255+0.5),math.floor(g*255+0.5),math.floor(b*255+0.5))
+end
+function Theme:Window(frame)
+ frame.modernSettings=true;frame:SetClampedToScreen(true)
+ frame:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+ frame:SetBackdropColor(0.055,0.075,0.09,0.99);frame:SetBackdropBorderColor(0.27,0.34,0.38,1)
+ local r,g,b=self:ClassColor()
+ local divider=frame:CreateTexture(nil,"ARTWORK");divider:SetColorTexture(r,g,b,1);divider:SetHeight(1)
+ divider:SetPoint("TOPLEFT",frame,"TOPLEFT",22,-43);divider:SetPoint("TOPRIGHT",frame,"TOPRIGHT",-22,-43)
+ frame.classDivider=divider
+end
+function Theme:Button(parent,text,x,y,w,fn)
+ local b=CreateFrame("Button",nil,parent,"BackdropTemplate")
+ b:SetSize(w,24);b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y)
+ local label=b:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ label:SetPoint("CENTER",b,"CENTER");label:SetWidth(w-10);label:SetJustifyH("CENTER");label:SetWordWrap(false)
+ b:SetFontString(label);b:SetText(text)
+ b:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+ b:SetBackdropColor(0.12,0.16,0.19,1);b:SetBackdropBorderColor(0.29,0.36,0.40,1)
+ label:SetTextColor(0.94,0.94,0.90)
+ b:SetScript("OnClick",fn)
+ b:SetScript("OnEnter",function(self) if self:IsEnabled() then self:SetBackdropColor(0.20,0.26,0.29,1) end end)
+ b:SetScript("OnLeave",function(self)
+  if self.selectedColor then self:SetBackdropColor(unpack(self.selectedColor)) else self:SetBackdropColor(0.12,0.16,0.19,1) end
+ end)
+ b:SetScript("OnDisable",function() label:SetTextColor(0.40,0.44,0.46) end)
+ b:SetScript("OnEnable",function() label:SetTextColor(0.94,0.94,0.90) end)
+ return b
+end
 -- Read-only client candidate catalog. Independent of character recipe collection.
 local function catalog() return PBFClientCatalog70862 end
 local frame, results, selected, page, prof, query, searchMode
@@ -7,11 +52,10 @@ local searchModes={"Name + Spell ID","Spell ID","Ability ID","Output Item ID"}
 local professions={"All","Alchemy","Blacksmithing","Cooking","Enchanting","Engineering","First Aid","Leatherworking","Tailoring"}
 local function label(parent,text,x,y,width,font)
  local f=parent:CreateFontString(nil,"OVERLAY",font or "GameFontHighlightSmall")
- f:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y);f:SetWidth(width);f:SetJustifyH("LEFT");f:SetText(text);return f
+ f:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y);f:SetWidth(width);f:SetJustifyH("LEFT");f:SetText(text);f:SetTextColor(0.88,0.91,0.92);return f
 end
 local function button(parent,text,x,y,w,fn)
- local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
- b:SetSize(w,24);b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y);b:SetText(text);b:SetScript("OnClick",fn);return b
+ return Theme:Button(parent,text,x,y,w,fn)
 end
 local function displayName(s)
  -- Imported fallback names may begin with an output item ID (e.g. "13447: Elixir").
@@ -68,6 +112,10 @@ local function render()
   if entry then
    local r=entry.record
    b:SetText((r[5]==3 and "? " or "")..displayName(r[4]).." ("..r[1]..")")
+   local r1,g1,b1=Theme:ClassColor()
+   local active=selected and selected.record==r
+   b.selectedColor=active and {r1*0.35,g1*0.35,b1*0.35,1} or nil
+   b:SetBackdropColor(active and r1*0.35 or 0.10,active and g1*0.35 or 0.14,active and b1*0.35 or 0.17,1)
    b:Show()
   else b:Hide() end
  end
@@ -77,7 +125,7 @@ local function render()
   local itemIDs=type(r[6])=="table" and table.concat(r[6],", ") or ""
   local evidence=db.nameEvidenceLabels[r[5]] or "unknown"
   local kind=db.kindLabels[r[3]] or "unknown"
-  frame.details:SetText("|cffffd100"..displayName(r[4]).."|r\n\nProfession: "..entry.profession.."\nType: "..kind.."\nSpell ID: "..r[1].."\nAbility ID: "..tostring(r[2]).."\nOutput item IDs: "..(itemIDs~="" and itemIDs or "none").."\nName evidence: "..evidence.."\n\nRaw skill-up low/high: "..tostring(r[7]).." / "..tostring(r[8]).."\nRaw acquisition code: "..tostring(r[9]).."\nAssociation: "..(r[10] and "matched" or "needs review").."\n\n|cffffaa55Learning requirement and acquisition source NOT verified.|r")
+  frame.details:SetText(Theme:ColorCode()..displayName(r[4]).."|r\n\nProfession: "..entry.profession.."\nType: "..kind.."\nSpell ID: "..r[1].."\nAbility ID: "..tostring(r[2]).."\nOutput item IDs: "..(itemIDs~="" and itemIDs or "none").."\nName evidence: "..evidence.."\n\nRaw skill-up low/high: "..tostring(r[7]).." / "..tostring(r[8]).."\nRaw acquisition code: "..tostring(r[9]).."\nAssociation: "..(r[10] and "matched" or "needs review").."\n\n|cffffaa55Learning requirement and acquisition source NOT verified.|r")
  else frame.details:SetText("Select a candidate to inspect its IDs and raw metadata.\n\nThis catalog is read-only. It does not mark recipes learned or change your collection.") end
 end
 local function ensureFrame()
@@ -86,8 +134,7 @@ local function ensureFrame()
  frame:SetSize(900,580);frame:SetPoint("CENTER",UIParent,"CENTER",30,20)
  frame:SetFrameStrata("DIALOG");frame:SetMovable(true);frame:EnableMouse(true)
  frame:RegisterForDrag("LeftButton");frame:SetScript("OnDragStart",frame.StartMoving);frame:SetScript("OnDragStop",frame.StopMovingOrSizing)
- frame:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",edgeSize=28,insets={left=12,right=12,top=12,bottom=12}})
- frame:SetBackdropColor(0.065,0.052,0.044,1)
+ Theme:Window(frame)
  label(frame,"Forever Client Recipe Candidates — 70862",25,-23,680,"GameFontNormalLarge")
  button(frame,"X",845,-16,29,function() frame:Hide() end)
  label(frame,"Unverified candidate data: no trainer, vendor, quest, drop, or learning-level claims.",25,-56,835)
@@ -117,11 +164,11 @@ local function ensureFrame()
  frame.summary=label(frame,"",25,-122,850,"GameFontNormal")
  local listBg=CreateFrame("Frame",nil,frame,"BackdropTemplate")
  listBg:SetPoint("TOPLEFT",frame,"TOPLEFT",22,-150);listBg:SetSize(495,360)
- listBg:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"});listBg:SetBackdropColor(0.12,0.10,0.08,0.95)
+ listBg:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"});listBg:SetBackdropColor(0.075,0.095,0.11,1)
  frame.rows={}
  for i=1,15 do
-  local b=CreateFrame("Button",nil,frame,"UIPanelButtonTemplate")
-  b:SetSize(455,22);b:SetPoint("TOPLEFT",frame,"TOPLEFT",32,-160-(i-1)*23)
+  local b=button(frame,"",32,-160-(i-1)*23,455,function() end)
+  b:SetHeight(22)
   b:GetFontString():SetJustifyH("LEFT")
   local slot=i
   b:SetScript("OnClick",function()
@@ -142,7 +189,7 @@ local function ensureFrame()
  if thumb then thumb:SetSize(24,24);thumb:SetDrawLayer("OVERLAY") end
  local track=frame.scrollbar:CreateTexture(nil,"BACKGROUND")
   track:SetAllPoints();track:SetTexture("Interface\\Buttons\\WHITE8X8")
-  track:SetVertexColor(0.20,0.17,0.14,0.85)
+  track:SetVertexColor(0.16,0.21,0.24,0.85)
   frame.scrollbar:SetHitRectInsets(-5,-5,0,0)
   frame.scrollbar:SetMinMaxValues(0,0)
  frame.scrollbar:SetValue(0)
@@ -152,14 +199,7 @@ local function ensureFrame()
  end)
  -- Arrow buttons operate the same standalone slider as mouse dragging.
  local function arrow(name,y,delta)
-  local b=CreateFrame("Button",name,frame,"UIPanelScrollUpButtonTemplate")
-  b:ClearAllPoints();b:SetPoint("TOPLEFT",frame,"TOPLEFT",487,y)
-  if delta>0 then
-   b:SetNormalTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
-   b:SetPushedTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Down")
-   b:SetDisabledTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Disabled")
-  end
-  b:SetScript("OnClick",function() frame.scrollbar:SetValue(frame.scrollbar:GetValue()+delta) end)
+  local b=button(frame,delta>0 and "v" or "^",487,y,23,function() frame.scrollbar:SetValue(frame.scrollbar:GetValue()+delta) end)
   return b
  end
  frame.upArrow=arrow("PBFClientCatalogScrollUp",-169,-1)
@@ -169,7 +209,7 @@ local function ensureFrame()
  listBg:SetScript("OnMouseWheel",function(self,delta) catalogOffset=math.max(0,math.min(math.max(0,#results-15),catalogOffset-delta*3));render() end)
  local detailBg=CreateFrame("Frame",nil,frame,"BackdropTemplate")
  detailBg:SetPoint("TOPLEFT",frame,"TOPLEFT",530,-150);detailBg:SetSize(345,360)
- detailBg:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"});detailBg:SetBackdropColor(0.11,0.09,0.07,0.96)
+ detailBg:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1});detailBg:SetBackdropColor(0.075,0.095,0.11,1);detailBg:SetBackdropBorderColor(0.23,0.29,0.33,1)
  frame.details=label(detailBg,"",12,-15,320,"GameFontHighlightSmall")
  label(frame,"Mouse wheel or scrollbar to browse recipes. Client-derived candidates are unverified.",30,-526,825)
  frame:Hide()

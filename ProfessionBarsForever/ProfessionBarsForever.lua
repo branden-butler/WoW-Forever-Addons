@@ -25,7 +25,7 @@ local professions = {
  ["Alchemy"]=true,["Blacksmithing"]=true,["Enchanting"]=true,["Engineering"]=true,
  ["Herbalism"]=true,["Leatherworking"]=true,["Mining"]=true,["Skinning"]=true,
  ["Tailoring"]=true,["Cooking"]=true,["Fishing"]=true,["First Aid"]=true,
- ["Jewelcrafting"]=true,["Inscription"]=true
+ ["Jewelcrafting"]=true,["Inscription"]=true,["Poisons"]=true,["Comprehension"]=true
 }
 -- Gathering professions have a resource view rather than a conventional recipe catalog.
 -- Mining can additionally have smelting recipes; gathering utility/camp crafts
@@ -294,9 +294,162 @@ local function showTrainerDirectory(name)
  refreshTrainerDirectory();trainerDirectory:Show();focusFloatingWindow(trainerDirectory)
 end
 
+-- Display styles are separate from character data and layout preferences.
+local displayStyles={
+ classic={name="Classic",panelBG="Interface\\Tooltips\\UI-Tooltip-Background",panelEdge="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=12,
+  panelColor={0.07,0.09,0.13,0.90},panelBorder={0.65,0.60,0.51,1},
+  barTexture="Interface\\TargetingFrame\\UI-StatusBar",barColor={0.055,0.065,0.075,0.95},barBorder={0.55,0.47,0.32,0.95},
+  titleColor={1,0.82,0},headingColor={1,0.82,0}},
+ tracker={name="Modern Tracker",panelBG="Interface\\Buttons\\WHITE8X8",panelEdge="Interface\\Buttons\\WHITE8X8",edgeSize=1,
+  panelColor={0.07,0.10,0.12,0.85},panelBorder={0.23,0.29,0.31,1},
+  barTexture="Interface\\Buttons\\WHITE8X8",barColor={0.035,0.045,0.05,0.90},barBorder={0.24,0.29,0.31,0.95},
+  titleColor={0.95,0.95,0.90},headingColor={0.72,0.73,0.66},uppercase=true,accent=true}
+}
+local displayStyleOrder={"classic","tracker"}
+local function currentDisplayStyle()
+ return displayStyles[PBFDB.displayStyle] or displayStyles.classic
+end
+local displayFonts={
+ {key="default",name="Blizzard Default"},
+ {key="friz",name="Friz Quadrata",path="Fonts\\FRIZQT__.TTF"},
+ {key="arial",name="Arial Narrow",path="Fonts\\ARIALN.TTF"},
+ {key="morpheus",name="Morpheus",path="Fonts\\MORPHEUS.TTF"},
+ {key="skurri",name="Skurri",path="Fonts\\skurri.ttf"}
+}
+local displayColors={
+ {key="style",name="Style default"},
+ {key="white",name="White",rgb={1,1,1}},
+ {key="gold",name="Blizzard Gold",rgb={1,0.82,0}},
+ {key="green",name="Soft Green",rgb={0.60,0.90,0.65}},
+ {key="blue",name="Ice Blue",rgb={0.65,0.82,1}},
+ {key="gray",name="Light Gray",rgb={0.78,0.78,0.78}},
+ {key="ivory",name="Ivory",rgb={1,0.96,0.82}},
+ {key="amber",name="Amber",rgb={1,0.75,0.35}},
+ {key="cyan",name="Pale Cyan",rgb={0.72,1,1}},
+ {key="lavender",name="Lavender",rgb={0.88,0.80,1}},
+ {key="rose",name="Soft Rose",rgb={1,0.78,0.82}}
+}
+local barPalettes={
+ {key="style",name="Style default"},
+ {key="profession",name="Original Profession"},
+ {key="textures",name="Profession Textures"},
+ {key="dark",name="Dark Profession"},
+ {key="steel",name="Slate",rgb={0.19,0.24,0.30}},
+ {key="navy",name="Midnight Blue",rgb={0.08,0.20,0.34}},
+ {key="forest",name="Forest Green",rgb={0.08,0.25,0.17}},
+ {key="wine",name="Burgundy",rgb={0.29,0.09,0.14}},
+ {key="purple",name="Deep Purple",rgb={0.22,0.13,0.32}},
+ {key="bronze",name="Dark Bronze",rgb={0.29,0.20,0.08}}
+}
+local function displayBarColor(base)
+ local key=PBFDB.barPalette or "style"
+ if key=="style" then key=PBFDB.displayStyle=="tracker" and "dark" or "profession" end
+ if key=="textures" then key="dark" end
+ if key=="dark" then return {base[1]*0.38,base[2]*0.38,base[3]*0.38} end
+ for _,palette in ipairs(barPalettes) do if palette.key==key and palette.rgb then return palette.rgb end end
+ return base
+end
+-- Native profession fills are flipbook atlases. Crop one 34px frame, not the whole sheet.
+local function applyProfessionTexture(fill,name)
+ if PBFDB.barPalette~="textures" or not C_Texture or type(C_Texture.GetAtlasInfo)~="function" then return false end
+ local atlas="Skillbar_Fill_Flipbook_"..name:gsub("%s","")
+ local ok,info=pcall(C_Texture.GetAtlasInfo,atlas)
+ if not ok or type(info)~="table" or type(info.height)~="number" or info.height<34 then return false end
+ local l,r,t,b=info.leftTexCoord,info.rightTexCoord,info.topTexCoord,info.bottomTexCoord
+ if type(l)~="number" or type(r)~="number" or type(t)~="number" or type(b)~="number" then return false end
+ local applied=pcall(fill.SetAtlas,fill,atlas,false)
+ if not applied then return false end
+ fill:SetTexCoord(l,l+(r-l)/2,t,t+(b-t)*34/info.height)
+ fill:SetVertexColor(0.75,0.75,0.75)
+ return true
+end
+local function displayText(text,heading)
+ if PBFDB.fontCase=="uppercase" or (PBFDB.fontCase~="normal" and heading and currentDisplayStyle().uppercase) then
+  return string.upper(text)
+ end
+ return text
+end
+local function applyDisplayFont(text,size,color)
+ local path,flags="Fonts\\FRIZQT__.TTF",""
+ if GameFontHighlightSmall and type(GameFontHighlightSmall.GetFont)=="function" then
+  local defaultPath,_,defaultFlags=GameFontHighlightSmall:GetFont()
+  path=defaultPath or path;flags=defaultFlags or flags
+ end
+ local fallback=path
+ for _,font in ipairs(displayFonts) do if font.key==PBFDB.displayFont then path=font.path or path;break end end
+ if text:SetFont(path,size,flags)==false then text:SetFont(fallback,size,flags) end
+ for _,preset in ipairs(displayColors) do
+  if preset.key==PBFDB.fontColor and preset.rgb then color=preset.rgb;break end
+ end
+ text:SetTextColor(unpack(color))
+ text:SetShadowColor(0,0,0,1);text:SetShadowOffset(1,-1)
+end
+local function restoreBarBorder(bar)
+ local c=currentDisplayStyle().barBorder
+ bar:SetBackdropBorderColor(c[1],c[2],c[3],c[4])
+end
+local function panelBackgroundColor()
+ local saved=PBFDB.panelBackgroundColor
+ if type(saved)=="table" then
+  local valid=true
+  for i=1,3 do
+   local value=saved[i]
+   if type(value)~="number" or value~=value or value<0 or value>1 then valid=false;break end
+  end
+  if valid then return {saved[1],saved[2],saved[3],currentDisplayStyle().panelColor[4]},true end
+ end
+ return currentDisplayStyle().panelColor,false
+end
+local function choosePanelBackground(onChange)
+ if not ColorPickerFrame then
+  local load=(C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+  if type(load)=="function" then pcall(load,"Blizzard_ColorPickerFrame") end
+ end
+ local picker=ColorPickerFrame
+ if not picker or type(picker.SetupColorPickerAndShow)~="function" then return false end
+ -- Finish an existing picker session before capturing this session's initial value.
+ if picker:IsShown() and type(picker.OnCancel)=="function" then picker:OnCancel() end
+ local db=PBFDB
+ local previous=db.panelBackgroundColor
+ local restore=type(previous)=="table" and {previous[1],previous[2],previous[3]} or nil
+ local c=panelBackgroundColor()
+ picker:SetupColorPickerAndShow({
+  r=c[1],g=c[2],b=c[3],hasOpacity=false,
+  swatchFunc=function()
+   local r,g,b=picker:GetColorRGB()
+   db.panelBackgroundColor={r,g,b}
+   onChange()
+  end,
+  cancelFunc=function()
+   db.panelBackgroundColor=restore
+   onChange()
+  end
+ })
+ return true
+end
+local function applyDisplayStyle()
+ local style=currentDisplayStyle()
+ local background,custom=panelBackgroundColor()
+ panel:SetBackdrop({bgFile=custom and "Interface\\Buttons\\WHITE8X8" or style.panelBG,edgeFile=style.panelEdge,tile=true,tileSize=16,edgeSize=style.edgeSize,
+  insets={left=3,right=3,top=3,bottom=3}})
+ local c,b=background,style.panelBorder
+ panel:SetBackdropColor(c[1],c[2],c[3],c[4]*PBFDB.panelOpacity)
+ panel:SetBackdropBorderColor(b[1],b[2],b[3],b[4]*PBFDB.panelOpacity)
+ applyDisplayFont(titleText,PBFDB.headerFontSize or 12,style.titleColor)
+ if panel.titleAccent then
+  panel.titleAccent:SetShown(style.accent and PBFDB.showTitle and titleText:IsShown() or false)
+  panel.titleAccent:SetAlpha(PBFDB.panelOpacity)
+  panel.titleAccent:ClearAllPoints()
+  panel.titleAccent:SetPoint("TOPLEFT",panel,"TOPLEFT",10,-((PBFDB.headerFontSize or 12)+14))
+  panel.titleAccent:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-10,-((PBFDB.headerFontSize or 12)+14))
+ end
+end
 local function defaults()
  if type(PBFDB)~="table" then PBFDB={} end
  if not PBFDB.mode then PBFDB.mode="compact" end
+ if not displayStyles[PBFDB.displayStyle] then PBFDB.displayStyle="classic" end
+ PBFDB.barFontSize=math.max(8,math.min(24,tonumber(PBFDB.barFontSize) or 12))
+ PBFDB.headerFontSize=math.max(8,math.min(24,tonumber(PBFDB.headerFontSize) or (12*(tonumber(PBFDB.groupLabelScale) or 1))))
  if not PBFDB.width then PBFDB.width=240 end
  PBFDB.scale=1 -- Overall scaling removed; normalize old saved settings.
  if not PBFDB.barScale then PBFDB.barScale=1 end
@@ -308,6 +461,7 @@ local function defaults()
  if PBFDB.titleOnHover==nil then PBFDB.titleOnHover=false end
  if PBFDB.showTitle==nil then PBFDB.showTitle=true end
  if PBFDB.locked==nil then PBFDB.locked=false end
+ if PBFDB.hideInCombat==nil then PBFDB.hideInCombat=false end
  if PBFDB.weapons==nil then PBFDB.weapons=false end
  if PBFDB.showGroupLabels==nil then PBFDB.showGroupLabels=true end
  if not PBFDB.groupLabelScale then PBFDB.groupLabelScale=1 end
@@ -316,6 +470,7 @@ local function defaults()
  if not PBFDB.positions then PBFDB.positions={} end
  if type(PBFDB.windowPositions)~="table" then PBFDB.windowPositions={} end
  if type(PBFDB.hiddenBars)~="table" then PBFDB.hiddenBars={} end
+ if type(PBFDB.barOrder)~="table" then PBFDB.barOrder={} end
  if not PBFDB.known then PBFDB.known={} end
  if not PBFDB.scanned then PBFDB.scanned={} end
  if type(PBFDB.recipeSnapshots)~="table" then PBFDB.recipeSnapshots={} end
@@ -359,6 +514,7 @@ local function updateTitleVisibility(hovered)
  if titleVisible == show then return end
  titleVisible = show
  if show then titleText:Show() else titleText:Hide() end
+ if panel.titleAccent then panel.titleAccent:SetShown(currentDisplayStyle().accent and show or false) end
  if layoutCompactBars then layoutCompactBars() end
 end
 local function refreshHover()
@@ -381,8 +537,24 @@ local function createPanel()
  titleText=panel:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
  titleText:SetPoint("TOPLEFT",panel,"TOPLEFT",10,-8)
  titleText:SetText("ProfessionBars Forever")
- panel:SetScript("OnEnter",refreshHover)
- panel:SetScript("OnLeave",refreshHover)
+ titleText:SetJustifyH("LEFT");titleText:SetWordWrap(false)
+ titleText:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-10,-8)
+ panel.titleAccent=panel:CreateTexture(nil,"ARTWORK")
+ panel.titleAccent:SetTexture("Interface\\Buttons\\WHITE8X8")
+ panel.titleAccent:SetVertexColor(0.80,0.66,0.20,0.9)
+ panel.titleAccent:SetHeight(1)
+ panel.titleAccent:SetPoint("TOPLEFT",panel,"TOPLEFT",10,-26)
+ panel.titleAccent:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-10,-26)
+ panel.titleAccent:Hide()
+ panel:SetScript("OnEnter",function(self)
+  refreshHover()
+  GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+  GameTooltip:AddLine("ProfessionBars Forever")
+  GameTooltip:AddLine(PBFDB.locked and "Positions locked" or "Drag to move",1,1,1)
+  GameTooltip:AddLine("Settings: /profbar",1,1,1)
+  GameTooltip:Show()
+ end)
+ panel:SetScript("OnLeave",function() GameTooltip:Hide();refreshHover() end)
  panel:SetScript("OnUpdate",function(self,elapsed)
   self.hoverElapsed=(self.hoverElapsed or 0)+elapsed
   if self.hoverElapsed>=0.08 then self.hoverElapsed=0;refreshHover() end
@@ -406,6 +578,14 @@ end
 -- Open the native crafting window when possible, otherwise the native professions book.
 local function openNativeProfession(name)
  if name ~= "Herbalism" and name ~= "Skinning" and name ~= "Mining" and name ~= "Fishing" and not weaponNames[name] then activeCraftProfession=name end
+ if (name=="Poisons" or name=="Comprehension") and C_TradeSkillUI and type(C_TradeSkillUI.OpenTradeSkill)=="function" then
+  local id=skills[name] and skills[name].skillLineID
+  if not id and name=="Poisons" then id=40 end
+  if type(id)=="number" and id>0 then
+   local success=pcall(C_TradeSkillUI.OpenTradeSkill,id)
+   if success then return end
+  end
+ end
  local craftable = name ~= "Herbalism" and name ~= "Skinning" and name ~= "Mining" and name ~= "Fishing"
  if craftable and C_TradeSkillUI and type(C_TradeSkillUI.OpenTradeSkill)=="function" then
   local enumByName={ ["First Aid"]=0,Blacksmithing=1,Leatherworking=2,Alchemy=3,Herbalism=4,Cooking=5,Mining=6,Tailoring=7,Engineering=8,Enchanting=9,Fishing=10,Skinning=11,Jewelcrafting=12,Inscription=13 }
@@ -491,7 +671,7 @@ local function createBar(key)
    self.gainBorder:SetAlpha(0)
    self.gainFillStart=nil
    self.gainFillTarget=nil
-   self:SetBackdropBorderColor(0.55,0.47,0.32,0.95)
+   restoreBarBorder(self)
   end
  end)
  makeMovable(f,"bar:"..key)
@@ -500,18 +680,18 @@ local function createBar(key)
   GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
   GameTooltip:AddLine(key)
   addRankTooltip(key,skills[key])
-  GameTooltip:AddLine(weaponNames[key] and "Left-click: Open Character pane (select Skills manually)" or "Left-click: Open profession",0.85,0.9,0.7)
-  if not weaponNames[key] then GameTooltip:AddLine("Right-click: Recipe Finder",0.85,0.9,0.7) end
+  GameTooltip:AddLine((weaponNames[key] or key=="Lockpicking") and "Left-click: Open Character pane (select Skills manually)" or "Left-click: Open profession",0.85,0.9,0.7)
+  if not weaponNames[key] and key~="Lockpicking" then GameTooltip:AddLine("Right-click: Recipe Finder",0.85,0.9,0.7) end
   GameTooltip:AddLine("Alt+right-click: trainer directory",0.8,0.8,0.6)
   if hasTomTom() then GameTooltip:AddLine("Alt+left-click: optional TomTom waypoint",0.8,0.8,0.6) end
   GameTooltip:Show()
  end)
  f:SetScript("OnLeave",function() GameTooltip:Hide(); if PBFDB.mode=="compact" then refreshHover() end end)
  f:SetScript("OnMouseUp",function(self,button)
-  if button=="LeftButton" then if self.suppressClick then self.suppressClick=false elseif IsAltKeyDown and IsAltKeyDown() then (function() if hasTomTom() then waypointForProfession(key,skills[key]) else showTrainerDirectory(key) end end)() else if weaponNames[key] then openCharacterSkills() else openNativeProfession(key) end end end
+  if button=="LeftButton" then if self.suppressClick then self.suppressClick=false elseif IsAltKeyDown and IsAltKeyDown() then (function() if hasTomTom() then waypointForProfession(key,skills[key]) else showTrainerDirectory(key) end end)() else if weaponNames[key] or key=="Lockpicking" then openCharacterSkills() else openNativeProfession(key) end end end
   if button=="RightButton" then
    if IsAltKeyDown and IsAltKeyDown() then showTrainerDirectory(key)
-   elseif not weaponNames[key] and showRecipeFinder then showRecipeFinder(key)
+   elseif not weaponNames[key] and key~="Lockpicking" and showRecipeFinder then showRecipeFinder(key)
    end
   end
  end)
@@ -523,7 +703,7 @@ local function sortedKeys(t)
  table.sort(a); return a
 end
 -- Stable category ordering regardless of whether headings are displayed.
-local secondaryProfessions={Cooking=true,["First Aid"]=true,Fishing=true,Archaeology=true}
+local secondaryProfessions={Cooking=true,["First Aid"]=true,Fishing=true,Archaeology=true,Lockpicking=true,Poisons=true,Comprehension=true}
 local groupTitles={"Primary Professions","Secondary Professions","Skills"}
 local groupHeaders={}
 local function groupFor(name,v)
@@ -531,20 +711,46 @@ local function groupFor(name,v)
  if secondaryProfessions[name] then return 2 end
  return 1
 end
-local function orderedVisibleSkills()
+local function orderedVisibleSkills(includeAll)
  local grouped={{},{},{}}
+ local ranks={}
+ for i,name in ipairs(PBFDB.barOrder or {}) do
+  if type(name)=="string" and not ranks[name] then ranks[name]=i end
+ end
  for name,v in pairs(skills) do
-  if (v.kind=="profession" or PBFDB.weapons) and not PBFDB.hiddenBars[name] then
+  if includeAll or ((v.kind=="profession" or PBFDB.weapons) and not PBFDB.hiddenBars[name]) then
    local group=groupFor(name,v)
    table.insert(grouped[group],name)
   end
  end
  local result={}
  for group=1,3 do
-  table.sort(grouped[group])
+  table.sort(grouped[group],function(a,b)
+   if ranks[a] and ranks[b] then return ranks[a]<ranks[b] end
+   if ranks[a] or ranks[b] then return ranks[a]~=nil end
+   return a<b
+  end)
   for _,name in ipairs(grouped[group]) do table.insert(result,{name=name,group=group}) end
  end
  return result
+end
+-- Reorder within a category, including hidden bars, without changing visibility.
+local function moveSkill(name,delta)
+ local entries=orderedVisibleSkills(true)
+ local index
+ for i,entry in ipairs(entries) do if entry.name==name then index=i;break end end
+ if not index or (delta~=-1 and delta~=1) then return false end
+ local target=index+delta
+ if not entries[target] or entries[target].group~=entries[index].group then return false end
+ entries[index],entries[target]=entries[target],entries[index]
+ local order,seen={},{}
+ for _,entry in ipairs(entries) do order[#order+1]=entry.name;seen[entry.name]=true end
+ -- Retain preferences for temporarily unavailable skills.
+ for _,saved in ipairs(PBFDB.barOrder or {}) do
+  if type(saved)=="string" and not seen[saved] then order[#order+1]=saved;seen[saved]=true end
+ end
+ PBFDB.barOrder=order
+ return true
 end
 local function ensureGroupHeaders()
  if groupHeaders[1] then return end
@@ -561,18 +767,20 @@ layoutCompactBars=function()
  local entries=orderedVisibleSkills()
  -- All measurements are panel-local. Overall scale is applied once by the
  -- parent frame; only the category font size uses groupLabelScale.
- local barHeight=math.floor(24*PBFDB.barScale+0.5)
+ local barHeight=math.max(math.floor(24*PBFDB.barScale+0.5),(PBFDB.barFontSize or 12)+4)
  local rowHeight=barHeight+7
- local y=(titleVisible and 30 or 10)
+ local y=(titleVisible and math.max(30,(PBFDB.headerFontSize or 12)+18) or 10)
  local lastGroup=nil
  for _,header in ipairs(groupHeaders) do header:Hide() end
  for _,entry in ipairs(entries) do
   if entry.group~=lastGroup then
    if PBFDB.showGroupLabels then
     local header=groupHeaders[entry.group]
-    local fontPath,_,fontFlags=header:GetFont()
-    local size=math.max(8,math.floor(12*PBFDB.groupLabelScale+0.5))
-    if fontPath then header:SetFont(fontPath,size,fontFlags) end
+    local style=currentDisplayStyle()
+    header:SetText(displayText(groupTitles[entry.group],true))
+    header:SetWidth(PBFDB.width-4);header:SetWordWrap(false)
+    local size=PBFDB.headerFontSize or 12
+    applyDisplayFont(header,size,style.headingColor)
     -- Scale only the space needed for the heading, not a second large gap.
     -- The previous 10px group gap plus 9px heading padding made small
     -- labels appear detached from their bars.
@@ -594,14 +802,30 @@ layoutCompactBars=function()
  end
  panel:SetHeight(math.max(titleVisible and 44 or 18,y+8))
 end
+-- Hiding is temporary; never change the user's visibility/order preferences.
+local function hideBarsForCombat()
+ local active=(type(InCombatLockdown)=="function" and InCombatLockdown())
+  or (type(UnitAffectingCombat)=="function" and UnitAffectingCombat("player"))
+ if not PBFDB.hideInCombat or not active then return false end
+ if panel then panel:Hide() end
+ for _,bar in pairs(bars) do bar:Hide() end
+ for _,header in ipairs(groupHeaders) do header:Hide() end
+ if GameTooltip and type(GameTooltip.GetOwner)=="function" then
+  local owner=GameTooltip:GetOwner()
+  local owned=owner~=nil and owner==panel
+  for _,bar in pairs(bars) do if owner==bar then owned=true;break end end
+  if owned then GameTooltip:Hide() end
+ end
+ return true
+end
 redraw=function()
  if not panel then return end
+ if hideBarsForCombat() then return end
  local entries=orderedVisibleSkills()
- local barHeight=math.floor(24*PBFDB.barScale+0.5)
+ local barHeight=math.max(math.floor(24*PBFDB.barScale+0.5),(PBFDB.barFontSize or 12)+4)
  panel:SetScale(1)
  panel:SetAlpha(1)
- panel:SetBackdropColor(0.07,0.09,0.13,0.90*PBFDB.panelOpacity)
- panel:SetBackdropBorderColor(0.65,0.60,0.51,PBFDB.panelOpacity)
+ applyDisplayStyle()
  panel:SetWidth(PBFDB.width+16)
  local shown={}
  for i,entry in ipairs(entries) do
@@ -612,11 +836,22 @@ redraw=function()
   f:SetScale(1)
   f:SetAlpha(PBFDB.barOpacity)
   f:SetSize(PBFDB.width,barHeight)
-  f.name:SetText(name)
+  f.name:SetText(displayText(name,false))
+  f.name:SetWidth(PBFDB.width*0.60);f.name:SetWordWrap(false)
+  f.amount:SetWidth(PBFDB.width*0.32);f.amount:SetWordWrap(false);f.amount:SetJustifyH("RIGHT")
   f.amount:SetText(v.value.."/"..v.max)
   local c=colors[name] or (v.kind=="weapon" and {0.65,0.65,0.7}) or {0.48,0.74,0.54}
-  f.fill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+  local style=currentDisplayStyle()
+  f.fill:SetTexture(style.barTexture)
+  f.fill:SetTexCoord(0,1,0,1)
+  local bg=style.barColor
+  f:SetBackdropColor(bg[1],bg[2],bg[3],bg[4])
+  if not f.gainTime or f.gainTime<=0 then restoreBarBorder(f) end
+  applyDisplayFont(f.name,PBFDB.barFontSize or 12,{0.95,0.95,0.92})
+  applyDisplayFont(f.amount,PBFDB.barFontSize or 12,{0.95,0.95,0.92})
+  c=displayBarColor(c)
   f.fill:SetVertexColor(c[1],c[2],c[3])
+  applyProfessionTexture(f.fill,name)
   local targetWidth=math.max(1,(PBFDB.width-4)*math.min(1,v.value/math.max(1,v.max)))
   if f.gainTime and f.gainTime>0 and f.gainFillStart then f.gainFillTarget=targetWidth else f.fill:SetWidth(targetWidth) end
   f:SetParent(UIParent);f:EnableMouse(true)
@@ -636,8 +871,7 @@ redraw=function()
   panel:Hide()
   for _,header in ipairs(groupHeaders) do header:Hide() end
  end
- if #entries==0 then titleText:SetText("ProfessionBars Forever - no professions detected (/profbar debug)")
- else titleText:SetText("ProfessionBars Forever  |  "..(PBFDB.locked and "LOCKED" or "Drag to move")) end
+ titleText:SetText(displayText(currentDisplayStyle().uppercase and "Professions" or "ProfessionBars Forever",true))
  refreshHover()
 end
 -- Forever 1.60.1 uses modern profession APIs. Prefer the player's actual
@@ -645,25 +879,63 @@ end
 local scanSource="none"
 local function collectProfessions()
  local found={}
- local function add(name,rank,cap)
-  if type(name)=="string" and professions[name] and type(rank)=="number" and type(cap)=="number" and cap>0 and rank>=0 then
-   found[name]={value=rank,max=cap,kind="profession"}
-  end
- end
- if type(GetProfessions)=="function" and type(GetProfessionInfo)=="function" then
-  local ok,a,b,c,d,e,f=pcall(GetProfessions)
-  if ok then
-   local indices={a,b,c,d,e,f}
-   for slot=1,6 do
-    local index=indices[slot]
-    if type(index)=="number" then
-     local valid,name,icon,rank,cap=pcall(GetProfessionInfo,index)
-     if valid then add(name,rank,cap) end
+ -- Class skills are not necessarily included in GetProfessions' six slots.
+ local classNames={Lockpicking=true,Poisons=true,Comprehension=true}
+ local function readClassSkills(countFn,infoFn)
+  if type(countFn)~="function" or type(infoFn)~="function" then return end
+  local ok,n=pcall(countFn)
+  if not ok or type(n)~="number" then return end
+  for i=1,n do
+   local good,a,b,c,d,e,f,g,h=pcall(infoFn,i)
+   if good then
+    local name,header,rank,cap
+    if type(a)=="table" then
+     name=a.skillName or a.name;header=a.isHeader
+     rank=a.skillLevel or a.rank;cap=a.maxSkillLevel or a.maxRank
+    else name=a;header=b;rank=d;cap=g end
+    if classNames[name] and not header and type(rank)=="number" and rank>=0 and type(cap)=="number" and cap>0 then
+     found[name]={value=rank,max=cap,kind="profession",skillLineID=type(a)=="table" and a.skillID or nil}
     end
    end
   end
  end
- if next(found) then return found,"GetProfessions/GetProfessionInfo" end
+ local function supplement()
+  if C_SkillInfo then
+   -- Direct lookup also works when the skill's UI header is collapsed.
+   if type(C_SkillInfo.GetSkillLineInfoByID)=="function" then
+    for name,id in pairs({Lockpicking=633,Poisons=40}) do
+     local ok,info=pcall(C_SkillInfo.GetSkillLineInfoByID,id)
+     if ok and type(info)=="table" and not info.isHeader then
+      local rank,cap=info.rank or info.skillLevel,info.maxRank or info.maxSkillLevel
+      if type(rank)=="number" and rank>=0 and type(cap)=="number" and cap>0 then
+       found[name]={value=rank,max=cap,kind="profession",skillLineID=id}
+      end
+     end
+    end
+   end
+   readClassSkills(C_SkillInfo.GetNumSkillLines,C_SkillInfo.GetSkillLineInfo)
+  end
+  readClassSkills(GetNumSkillLines,GetSkillLineInfo)
+ end
+ local function add(name,rank,cap,skillLineID)
+  if type(name)=="string" and professions[name] and type(rank)=="number" and type(cap)=="number" and cap>0 and rank>=0 then
+   found[name]={value=rank,max=cap,kind="profession",skillLineID=skillLineID}
+  end
+ end
+ if type(GetProfessions)=="function" and type(GetProfessionInfo)=="function" then
+  local function pack(...) return {n=select("#",...),...} end
+  local indices=pack(pcall(GetProfessions))
+  if indices[1] then
+   for slot=2,indices.n do
+    local index=indices[slot]
+    if type(index)=="number" then
+     local valid,name,icon,rank,cap,numSpells,spellOffset,skillLineID=pcall(GetProfessionInfo,index)
+     if valid then add(name,rank,cap,skillLineID) end
+    end
+   end
+  end
+ end
+ if next(found) then supplement();return found,"GetProfessions/GetProfessionInfo" end
  -- Backup: scan modern skill lines explicitly associated with learned professions.
  if C_TradeSkillUI and type(C_TradeSkillUI.GetAllProfessionTradeSkillLines)=="function"
   and type(C_TradeSkillUI.GetProfessionInfoBySkillLineID)=="function" then
@@ -672,12 +944,12 @@ local function collectProfessions()
    for _,id in ipairs(ids) do
     local valid,info=pcall(C_TradeSkillUI.GetProfessionInfoBySkillLineID,id)
     if valid and type(info)=="table" then
-     add(info.professionName or info.parentProfessionName,info.skillLevel,info.maxSkillLevel)
+     add(info.professionName or info.parentProfessionName,info.skillLevel,info.maxSkillLevel,id)
     end
    end
   end
  end
- if next(found) then return found,"C_TradeSkillUI.GetAllProfessionTradeSkillLines" end
+ if next(found) then supplement();return found,"C_TradeSkillUI.GetAllProfessionTradeSkillLines" end
  -- Last fallback for classic-compatible skill lists.
  if type(GetNumSkillLines)=="function" and type(GetSkillLineInfo)=="function" then
   local ok,n=pcall(GetNumSkillLines)
@@ -688,6 +960,7 @@ local function collectProfessions()
    end
   end
  end
+ supplement()
  return found,next(found) and "GetSkillLineInfo" or "none"
 end
 local function scanSkills(initial)
@@ -986,9 +1259,22 @@ local function queueKnownSpellScan()
  if C_Timer and C_Timer.After then C_Timer.After(0.5,run) else run() end
 end
 local function makeButton(parent,label,x,y,w,callback)
- local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
- b:SetWidth(w); b:SetHeight(23); b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y)
- b:SetText(label); b:SetScript("OnClick",callback)
+ local modern=parent.modernSettings
+ local b=CreateFrame("Button",nil,parent,modern and "BackdropTemplate" or "UIPanelButtonTemplate")
+ b:SetSize(w,23);b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y)
+ if modern then
+  local text=b:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+  text:SetPoint("CENTER",b,"CENTER",0,0);text:SetWidth(w-8);text:SetJustifyH("CENTER")
+  b:SetFontString(text)
+  b:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+  b:SetBackdropColor(0.12,0.16,0.19,1);b:SetBackdropBorderColor(0.29,0.36,0.40,1)
+  text:SetTextColor(0.94,0.94,0.90)
+  b:SetScript("OnEnter",function(self) if self:IsEnabled() then self:SetBackdropColor(0.20,0.26,0.29,1) end end)
+  b:SetScript("OnLeave",function(self) self:SetBackdropColor(0.12,0.16,0.19,1) end)
+  b:SetScript("OnDisable",function() text:SetTextColor(0.40,0.44,0.46) end)
+  b:SetScript("OnEnable",function() text:SetTextColor(0.94,0.94,0.90) end)
+ end
+ b:SetText(label);b:SetScript("OnClick",callback)
  return b
 end
 -- Upgrade summary for the Recipe Finder: next rank, skill needed, how to get it, and a
@@ -1034,24 +1320,17 @@ local function createBrowser()
  browser=CreateFrame("Frame","PBFRecipeBrowser",UIParent,"BackdropTemplate")
  browser:SetSize(860,570)
  browser:SetFrameStrata("DIALOG")
- browser:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=28,insets={left=12,right=12,top=12,bottom=12}})
- browser:SetBackdropColor(0.055,0.045,0.035,1)
- -- Dialog background artwork is translucent even with backdrop alpha set to 1.
- -- Add a genuinely opaque fill behind the content while preserving the WoW border.
- local solidBackground=browser:CreateTexture(nil,"BACKGROUND",nil,1)
- solidBackground:SetTexture("Interface\\Buttons\\WHITE8X8")
- solidBackground:SetPoint("TOPLEFT",browser,"TOPLEFT",14,-14)
- solidBackground:SetPoint("BOTTOMRIGHT",browser,"BOTTOMRIGHT",-14,14)
- solidBackground:SetVertexColor(0.065,0.052,0.044,1)
- browser.solidBackground=solidBackground
+ PBFModernUI:Window(browser)
+ local accentR,accentG,accentB=PBFModernUI:ClassColor()
+ local accentCode=PBFModernUI:ColorCode()
  browser:EnableMouse(true);browser:SetMovable(true);browser:RegisterForDrag("LeftButton")
  setupFloatingWindow(browser,"recipeBrowser",-170,-35)
  local function label(text,x,y,w,font)
   local f=browser:CreateFontString(nil,"OVERLAY",font or "GameFontHighlightSmall")
-  f:SetPoint("TOPLEFT",browser,"TOPLEFT",x,y);f:SetWidth(w);f:SetJustifyH("LEFT");f:SetText(text);return f
+  f:SetPoint("TOPLEFT",browser,"TOPLEFT",x,y);f:SetWidth(w);f:SetJustifyH("LEFT");f:SetText(text);f:SetTextColor(0.88,0.91,0.92);return f
  end
  local heading=browser:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
- heading:SetPoint("TOP",browser,"TOP",0,-20);heading:SetText("Recipe Finder")
+ heading:SetPoint("TOP",browser,"TOP",0,-20);heading:SetText("Recipe Finder");heading:SetTextColor(0.95,0.95,0.92)
  makeButton(browser,"X",811,-13,25,function() browser:Hide() end)
  local hint=label("Saved per character. Known recipes update automatically where supported. Hover a recipe to see which characters know it.",28,-48,540)
  hint:SetTextColor(0.78,0.75,0.69)
@@ -1185,6 +1464,7 @@ local function createBrowser()
   if col.key=="skill" or col.key=="learnLevel" or col.key=="useLevel" then
    t:SetPoint("CENTER",b,"CENTER",0,0);t:SetJustifyH("CENTER");t:SetWidth(col.w)
   else t:SetPoint("LEFT",b,"LEFT",3,0);t:SetJustifyH("LEFT");t:SetWidth(col.w-5) end
+  t:SetTextColor(accentR,accentG,accentB)
   b.label=t;b.title=col.title;b.sortKey=col.key
   b:SetScript("OnClick",function() sortClick(col.key) end)
   b:SetScript("OnEnter",function(self)
@@ -1201,14 +1481,14 @@ local function createBrowser()
     GameTooltip:Show()
    end
   end)
-  b:SetScript("OnLeave",function(self) self.label:SetTextColor(1,0.82,0);GameTooltip:Hide() end)
+  b:SetScript("OnLeave",function(self) self.label:SetTextColor(accentR,accentG,accentB);GameTooltip:Hide() end)
   sortButtons[#sortButtons+1]=b
  end
  local detailsBg=CreateFrame("Frame",nil,browser,"BackdropTemplate")
  detailsBg:SetPoint("TOPLEFT",browser,"TOPLEFT",480,-171);detailsBg:SetSize(350,323)
- detailsBg:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=12,insets={left=4,right=4,top=4,bottom=4}})
- detailsBg:SetBackdropColor(0.10,0.085,0.065,0.97)
- detailsBg:SetBackdropBorderColor(0.38,0.29,0.17,0.9)
+ detailsBg:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+ detailsBg:SetBackdropColor(0.075,0.095,0.11,1)
+ detailsBg:SetBackdropBorderColor(0.23,0.29,0.33,1)
  -- Source-related fields are shown in the details panel rather than table
  -- columns. Provide compact sort controls for those fields as well.
  local extraSortColumns={
@@ -1222,10 +1502,11 @@ local function createBrowser()
   b:SetSize(col.w,19)
   local t=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
   t:SetPoint("LEFT",b,"LEFT",2,0);t:SetWidth(col.w-3);t:SetJustifyH("LEFT")
+  t:SetTextColor(accentR,accentG,accentB)
   b.label=t;b.title=col.title;b.sortKey=col.key
   b:SetScript("OnClick",function() sortClick(col.key) end)
   b:SetScript("OnEnter",function(self) self.label:SetTextColor(1,1,1) end)
-  b:SetScript("OnLeave",function(self) self.label:SetTextColor(1,0.82,0) end)
+  b:SetScript("OnLeave",function(self) self.label:SetTextColor(accentR,accentG,accentB) end)
   sortButtons[#sortButtons+1]=b
  end
  local detailsScroll=CreateFrame("ScrollFrame",nil,detailsBg,"UIPanelScrollFrameTemplate")
@@ -1251,10 +1532,10 @@ local function createBrowser()
   local btn=CreateFrame("Button",nil,browser)
   btn:SetSize(414,21);btn:SetPoint("TOPLEFT",browser,"TOPLEFT",28,-196-(i-1)*21)
   local selection=btn:CreateTexture(nil,"BACKGROUND",nil,-1)
-  selection:SetAllPoints();selection:SetTexture("Interface\\Buttons\\WHITE8X8");selection:SetVertexColor(0.75,0.52,0.12,0.32);selection:Hide()
+  selection:SetAllPoints();selection:SetTexture("Interface\\Buttons\\WHITE8X8");selection:SetVertexColor(accentR,accentG,accentB,0.25);selection:Hide()
   btn.selection=selection
   local highlight=btn:CreateTexture(nil,"BACKGROUND")
-  highlight:SetAllPoints();highlight:SetTexture("Interface\\Buttons\\WHITE8X8");highlight:SetVertexColor(0.55,0.40,0.17,0.25);highlight:Hide()
+  highlight:SetAllPoints();highlight:SetTexture("Interface\\Buttons\\WHITE8X8");highlight:SetVertexColor(0.35,0.45,0.50,0.20);highlight:Hide()
   btn:SetScript("OnEnter",function(self)
    highlight:Show()
    if not self.recipeID then return end
@@ -1296,7 +1577,7 @@ local function createBrowser()
  if thumb then thumb:SetSize(24,24);thumb:SetDrawLayer("OVERLAY") end
  local track=scroll:CreateTexture(nil,"BACKGROUND")
   track:SetAllPoints();track:SetTexture("Interface\\Buttons\\WHITE8X8")
-  track:SetVertexColor(0.20,0.17,0.14,0.85)
+  track:SetVertexColor(0.16,0.21,0.24,0.85)
   scroll:SetHitRectInsets(-5,-5,0,0)
   scroll:SetMinMaxValues(0,0)
  scroll:SetValue(0)
@@ -1306,15 +1587,8 @@ local function createBrowser()
  end)
  -- Keep arrow controls AND a draggable slider thumb. No secure scroll template.
  local function arrow(name,anchor,y,delta)
-  local b=CreateFrame("Button",name,browser,"UIPanelScrollUpButtonTemplate")
-  b:ClearAllPoints();b:SetPoint("TOPLEFT",browser,"TOPLEFT",449,y)
-  if delta>0 then
-   b:SetNormalTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
-   b:SetPushedTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Down")
-   b:SetDisabledTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Disabled")
-  end
+  local b=makeButton(browser,delta>0 and "v" or "^",449,y,23,function() scroll:SetValue(scroll:GetValue()+delta) end)
   b:SetFrameLevel(scroll:GetFrameLevel()+1)
-  b:SetScript("OnClick",function() scroll:SetValue(scroll:GetValue()+delta) end)
   return b
  end
  local upArrow=arrow("PBFCollectionScrollUp",browser,-204,-1)
@@ -1442,7 +1716,7 @@ local function createBrowser()
    btn.selection:SetShown(r~=nil and not r.header and selected~=nil and r.id==selected.id)
    if r and r.header then
     btn.recipeID=nil;btn:Show()
-    btn.cells[1]:SetText("|cffffd100"..(browser.collapsed[r.key] and "[+] " or "[-] ")..r.name.." ("..r.count..")|r")
+    btn.cells[1]:SetText(accentCode..(browser.collapsed[r.key] and "[+] " or "[-] ")..r.name.." ("..r.count..")|r")
     btn.cells[2]:SetText("");btn.cells[3]:SetText("");btn.cells[4]:SetText("");btn.cells[5]:SetText("")
     btn:SetScript("OnClick",function()
      browser.collapsed[r.key]=not browser.collapsed[r.key];browser.refresh()
@@ -1461,7 +1735,7 @@ local function createBrowser()
   end
   if selected then
    local source=selected.source or "Not documented yet"
-   local text="|cffffd46a"..selected.name.."|r\n\n"..recipeStatus(selected)
+   local text=accentCode..selected.name.."|r\n\n"..recipeStatus(selected)
    if selected.unseen then text=text.."\n|cff999999Not reported by this character's profession window; it may not be learnable.|r" end
    text=text.."\n\nRequired skill: "..(selected.requiredSkill or "Not available")
    text=text.."\nLevel required to learn: "..(selected.learnLevel or "Not reported by client")
@@ -1483,7 +1757,7 @@ local function createBrowser()
   elseif gathering then
    local skill=profileSkills[name]
    local progress=skill and ((skill.value or 0).." / "..(skill.max or skill.maxValue or "?")) or "Not learned / not detected"
-   setDetailsText("|cffffd46a"..name.." - Gathering|r\n\nCurrent skill: "..progress.."\n\n"..gatheringNotes[name].."\n\nNo verified crafting or camp-object abilities have been collected for this profession.\n\nGatherable resources, minimum skill and zone information will appear here when a verified Forever resource dataset is available. No unverified locations are displayed.")
+   setDetailsText(accentCode..name.." - Gathering|r\n\nCurrent skill: "..progress.."\n\n"..gatheringNotes[name].."\n\nNo verified crafting or camp-object abilities have been collected for this profession.\n\nGatherable resources, minimum skill and zone information will appear here when a verified Forever resource dataset is available. No unverified locations are displayed.")
   else setDetailsText("No recipes match your filters.") end
   footer:SetText(gathering and ("Gathering overview  |  "..( #recipes>0 and "Verified utility crafts shown" or "Resource database pending verification")) or ("Scroll to browse  |  Click headers to sort; Shift-click adds sort  |  Skill / Levels ? = not reported  |  Sources shown only where documented"))
  end
@@ -1510,6 +1784,19 @@ toggleRecipeFinder=function()
  showRecipeFinder(name)
 end
 -- Settings UI and minimap launcher, using legacy-client UI primitives.
+local function settingsClassColor()
+ local _,class=UnitClass("player")
+ local color
+ if C_ClassColor and type(C_ClassColor.GetClassColor)=="function" and class then
+  local ok,value=pcall(C_ClassColor.GetClassColor,class)
+  if ok then color=value end
+ end
+ color=color or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[class])
+ if color and type(color.r)=="number" and type(color.g)=="number" and type(color.b)=="number" then
+  return color.r,color.g,color.b
+ end
+ return 0.82,0.87,0.89
+end
 local function toggleSettings()
  if not settings then return end
  if settings:IsShown() then settings:Hide() else settings:Show() end
@@ -1523,49 +1810,61 @@ local function addCheck(parent,label,y,get,set)
  parent.checks=parent.checks or {}; table.insert(parent.checks,{button=b,get=get})
  return b
 end
+-- All option panels are children of one settings window.
+local function configureSettingsPage(frame,key)
+ frame:SetParent(settings.content)
+ frame:ClearAllPoints();frame:SetPoint("TOPLEFT",settings.content,"TOPLEFT",0,0)
+ frame:SetSize(440,490);frame:SetFrameStrata("DIALOG")
+ frame.modernSettings=true
+ settings.pages[key]=frame
+end
 local function createBarPicker()
  barPicker=CreateFrame("Frame","PBFBarPicker",UIParent,"BackdropTemplate")
- barPicker:SetSize(350,460)
- barPicker:SetPoint("CENTER",UIParent,"CENTER",430,0)
- barPicker:SetFrameStrata("DIALOG")
- barPicker:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
- barPicker:EnableMouse(true);barPicker:SetMovable(true);barPicker:RegisterForDrag("LeftButton")
- barPicker:SetScript("OnDragStart",function(self) self:StartMoving() end)
- barPicker:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
+ configureSettingsPage(barPicker,"bars")
  local title=barPicker:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
- title:SetPoint("TOP",barPicker,"TOP",0,-18);title:SetText("Visible Skill Bars")
- makeButton(barPicker,"X",308,-12,25,function() barPicker:Hide() end)
- local hint=barPicker:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- hint:SetPoint("TOP",barPicker,"TOP",0,-45);hint:SetText("Check the bars you want to display.")
+ title:SetPoint("TOP",barPicker,"TOP",0,-18);title:SetText("Visible Bars & Order")
+  local hint=barPicker:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ hint:SetPoint("TOP",barPicker,"TOP",0,-45);hint:SetText("Check to display. Up/Down reorders within each category.")
  barPicker.rows={}
  for i=1,12 do
   local cb=CreateFrame("CheckButton",nil,barPicker,"UICheckButtonTemplate")
   cb:SetSize(24,24);cb:SetPoint("TOPLEFT",barPicker,"TOPLEFT",23,-65-(i-1)*28)
   local label=barPicker:CreateFontString(nil,"OVERLAY","GameFontHighlight")
-  label:SetPoint("LEFT",cb,"RIGHT",7,0)
+  label:SetPoint("LEFT",cb,"RIGHT",7,0);label:SetWidth(217);label:SetJustifyH("LEFT")
   cb:SetScript("OnClick",function(self)
    if self.skillName then PBFDB.hiddenBars[self.skillName]=not self:GetChecked();redraw() end
   end)
-  barPicker.rows[i]={check=cb,label=label}
+  local up=makeButton(barPicker,"Up",294,-65-(i-1)*28,38,function()
+   if cb.skillName and moveSkill(cb.skillName,-1) then redraw();barPicker:refresh() end
+  end)
+  local down=makeButton(barPicker,"Down",335,-65-(i-1)*28,43,function()
+   if cb.skillName and moveSkill(cb.skillName,1) then redraw();barPicker:refresh() end
+  end)
+  barPicker.rows[i]={check=cb,label=label,up=up,down=down}
  end
  barPicker.page=1
  local pageLabel=barPicker:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
  pageLabel:SetPoint("BOTTOM",barPicker,"BOTTOM",0,45)
  barPicker.refresh=function(self)
-  local names=sortedKeys(skills)
-  local totalPages=math.max(1,math.ceil(#names/12))
+  local entries=orderedVisibleSkills(true)
+  local totalPages=math.max(1,math.ceil(#entries/12))
   self.page=math.max(1,math.min(self.page,totalPages))
   for i,row in ipairs(self.rows) do
-   local name=names[(self.page-1)*12+i]
+   local index=(self.page-1)*12+i
+   local entry=entries[index]
+   local name=entry and entry.name
    if name then
     row.check.skillName=name;row.check:SetChecked(not PBFDB.hiddenBars[name]);row.check:Show()
     row.label:SetText(name);row.label:Show()
-   else row.check.skillName=nil;row.check:Hide();row.label:Hide() end
+    row.up:Show();row.down:Show()
+    row.up:SetEnabled(entries[index-1]~=nil and entries[index-1].group==entry.group)
+    row.down:SetEnabled(entries[index+1]~=nil and entries[index+1].group==entry.group)
+   else row.check.skillName=nil;row.check:Hide();row.label:Hide();row.up:Hide();row.down:Hide() end
   end
   pageLabel:SetText("Page "..self.page.." of "..totalPages)
  end
- makeButton(barPicker,"<",40,-392,55,function() barPicker.page=barPicker.page-1;barPicker:refresh() end)
- makeButton(barPicker,">",245,-392,55,function() barPicker.page=barPicker.page+1;barPicker:refresh() end)
+ makeButton(barPicker,"<",40,-430,55,function() barPicker.page=barPicker.page-1;barPicker:refresh() end)
+ makeButton(barPicker,">",245,-430,55,function() barPicker.page=barPicker.page+1;barPicker:refresh() end)
  barPicker:SetScript("OnShow",function(self) self:refresh() end)
  barPicker:Hide()
 end
@@ -1610,75 +1909,264 @@ local function addNumericInput(parent, y, key, minimum, maximum, percent, intege
  edit:refresh()
  return edit
 end
+local fontSettings
+local function showFontSettings()
+ if fontSettings then fontSettings:Show();fontSettings:refresh();return end
+ local frame=CreateFrame("Frame","PBFFontSettings",UIParent,"BackdropTemplate")
+ fontSettings=frame
+ configureSettingsPage(frame,"appearance")
+ local heading=frame:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+ heading:SetPoint("TOP",frame,"TOP",0,-20);heading:SetText("Appearance")
+ 
+ local styleLabel=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ styleLabel:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-72);styleLabel:SetText("Display style")
+ local styleDropdown=CreateFrame("Frame",nil,frame,"UIDropDownMenuTemplate")
+ styleDropdown:SetPoint("TOPLEFT",frame,"TOPLEFT",198,-63);UIDropDownMenu_SetWidth(styleDropdown,165)
+ UIDropDownMenu_Initialize(styleDropdown,function()
+  for _,key in ipairs(displayStyleOrder) do
+   local info=UIDropDownMenu_CreateInfo();info.text=displayStyles[key].name;info.checked=PBFDB.displayStyle==key
+   info.func=function() PBFDB.displayStyle=key;titleVisible=nil;redraw();frame:refresh();CloseDropDownMenus() end
+   UIDropDownMenu_AddButton(info)
+  end
+ end)
+ local choices={
+  {label="Blizzard font",key="displayFont",default="default",options=displayFonts},
+  {label="Font color",key="fontColor",default="style",options=displayColors},
+  {label="Bar colors",key="barPalette",default="style",options=barPalettes},
+  {label="Capitalization",key="fontCase",default="style",options={
+   {key="style",name="Style default"},{key="normal",name="Normal"},{key="uppercase",name="UPPERCASE"}}}
+ }
+ frame.dropdowns={}
+ for i,choice in ipairs(choices) do
+  local y=-100-(i-1)*37
+  local label=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+  label:SetPoint("TOPLEFT",frame,"TOPLEFT",25,y-9);label:SetText(choice.label)
+  local dropdown=CreateFrame("Frame",nil,frame,"UIDropDownMenuTemplate")
+  dropdown:SetPoint("TOPLEFT",frame,"TOPLEFT",198,y)
+  UIDropDownMenu_SetWidth(dropdown,165)
+  UIDropDownMenu_Initialize(dropdown,function()
+   for _,option in ipairs(choice.options) do
+    local info=UIDropDownMenu_CreateInfo();info.text=option.name
+    info.checked=(PBFDB[choice.key] or choice.default)==option.key
+    info.func=function()
+     PBFDB[choice.key]=option.key;redraw();frame:refresh();CloseDropDownMenus()
+    end
+    UIDropDownMenu_AddButton(info)
+   end
+  end)
+  frame.dropdowns[#frame.dropdowns+1]={dropdown=dropdown,choice=choice}
+ end
+ local function sizeControl(label,key,y)
+  local text=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+  text:SetPoint("TOPLEFT",frame,"TOPLEFT",25,y-6);text:SetText(label.." (8–24)")
+  makeButton(frame,"-",245,y,42,function() PBFDB[key]=math.max(8,PBFDB[key]-1);redraw();frame:refresh() end)
+  makeButton(frame,"+",295,y,42,function() PBFDB[key]=math.min(24,PBFDB[key]+1);redraw();frame:refresh() end)
+  addNumericInput(frame,y,key,8,24,false,true)
+ end
+ sizeControl("Bar font size","barFontSize",-261)
+ sizeControl("Header font size","headerFontSize",-298)
+ local backgroundLabel=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ backgroundLabel:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-344);backgroundLabel:SetText("Panel background")
+ local swatch=frame:CreateTexture(nil,"ARTWORK")
+ swatch:SetSize(18,18);swatch:SetPoint("TOPLEFT",frame,"TOPLEFT",170,-340)
+ local function backgroundChanged() redraw();frame:refresh() end
+ makeButton(frame,"Choose...",198,-337,90,function()
+  if not choosePanelBackground(backgroundChanged) then chat("The Blizzard color picker is unavailable on this client.") end
+ end)
+ makeButton(frame,"Style default",296,-337,105,function()
+  if ColorPickerFrame and ColorPickerFrame:IsShown() and ColorPickerFrame.OnCancel then ColorPickerFrame:OnCancel() end
+  PBFDB.panelBackgroundColor=nil;backgroundChanged()
+ end)
+ local note=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ note:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-381);note:SetWidth(370)
+ note:SetText("For clear contrast: White or Ivory text + Dark Profession, Slate, or Midnight Blue bars. Settings save per character.")
+ frame.refresh=function(self)
+  UIDropDownMenu_SetText(styleDropdown,currentDisplayStyle().name)
+  local background=panelBackgroundColor()
+  swatch:SetColorTexture(background[1],background[2],background[3],1)
+  for _,entry in ipairs(self.dropdowns) do
+   local choice=entry.choice;local key=PBFDB[choice.key] or choice.default
+   local name=choice.options[1].name
+   for _,option in ipairs(choice.options) do if option.key==key then name=option.name;break end end
+   UIDropDownMenu_SetText(entry.dropdown,name)
+  end
+  for _,edit in ipairs(self.numericInputs or {}) do edit:refresh() end
+  if settings and settings:IsShown() then settings:refresh() end
+ end
+ frame:SetScript("OnShow",function(self) self:refresh() end)
+ frame:refresh()
+end
+local setupSettings
+local function showSetupSettings()
+ if setupSettings then setupSettings:Show();setupSettings:refresh();return end
+ local frame=CreateFrame("Frame","PBFSavedSetups",UIParent,"BackdropTemplate")
+ setupSettings=frame
+ configureSettingsPage(frame,"setups")
+ local heading=frame:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+ heading:SetPoint("TOP",frame,"TOP",0,-20);heading:SetText("Saved Setups")
+  local selected=PBFAccountDB.sharedDisplaySetup
+ local dropdown=CreateFrame("Frame",nil,frame,"UIDropDownMenuTemplate")
+ dropdown:SetPoint("TOPLEFT",frame,"TOPLEFT",9,-61);UIDropDownMenu_SetWidth(dropdown,370)
+ local nameBox=CreateFrame("EditBox",nil,frame,"InputBoxTemplate")
+ nameBox:SetPoint("TOPLEFT",frame,"TOPLEFT",31,-117);nameBox:SetSize(377,24)
+ nameBox:SetAutoFocus(false);nameBox:SetMaxLetters(40)
+ local label=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ label:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-98);label:SetText("Setup name (save again to update an existing setup)")
+ local function apply()
+  defaults();titleVisible=nil
+  setPosition(panel,"panel",0,80);redraw();placeMinimapButton()
+  if settings then settings:refresh() end
+  if barPicker and barPicker:IsShown() then barPicker:refresh() end
+  if fontSettings and fontSettings:IsShown() then fontSettings:refresh() end
+ end
+ UIDropDownMenu_Initialize(dropdown,function()
+  for _,name in ipairs(PBFSetupProfiles:List(PBFAccountDB)) do
+   local info=UIDropDownMenu_CreateInfo();info.text=name;info.checked=selected==name
+   info.func=function() selected=name;nameBox:SetText(name);frame:refresh();CloseDropDownMenus() end
+   UIDropDownMenu_AddButton(info)
+  end
+ end)
+ makeButton(frame,"Save Current",25,-155,120,function()
+  local ok,name=PBFSetupProfiles:Save(PBFAccountDB,PBFDB,nameBox:GetText())
+  if not ok then chat(name);return end
+  selected=name;nameBox:SetText(name);nameBox:ClearFocus();frame:refresh();chat("Saved setup: "..name)
+ end)
+ makeButton(frame,"Load",156,-155,120,function()
+  local ok,reason=PBFSetupProfiles:Load(PBFAccountDB,PBFDB,selected)
+  if ok then apply();chat("Loaded setup: "..selected) else chat(reason) end
+ end)
+ makeButton(frame,"Delete",287,-155,120,function()
+  if selected and PBFSetupProfiles:Remove(PBFAccountDB,selected) then
+   selected=nil;nameBox:SetText("");frame:refresh()
+  end
+ end)
+ local shared=addCheck(frame,"Use this setup on all characters",-202,
+  function() return selected~=nil and PBFAccountDB.sharedDisplaySetup==selected end,
+  function(value)
+   if value then
+    if not selected or not PBFSetupProfiles:SetShared(PBFAccountDB,selected) then chat("Save or select a setup first.")
+    else PBFSetupProfiles:Load(PBFAccountDB,PBFDB,selected);apply() end
+   elseif selected and PBFAccountDB.sharedDisplaySetup==selected then PBFSetupProfiles:SetShared(PBFAccountDB,nil) end
+   frame:refresh()
+  end)
+ local note=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ note:SetPoint("TOPLEFT",frame,"TOPLEFT",25,-248);note:SetWidth(390)
+ note:SetText("Setups are available to every character. A shared setup loads at login. Save again to share later changes. Recipe knowledge and observations stay separate.")
+ frame.refresh=function(self)
+  UIDropDownMenu_SetText(dropdown,selected or "Select a saved setup")
+  shared:SetChecked(selected~=nil and PBFAccountDB.sharedDisplaySetup==selected)
+ end
+ if selected then nameBox:SetText(selected) end
+ frame:SetScript("OnShow",function(self) self:refresh() end)
+ frame:refresh()
+end
 local function createSettings()
  settings=CreateFrame("Frame","PBFSettingsFrame",UIParent,"BackdropTemplate")
- settings:SetWidth(420);settings:SetHeight(660)
- settings:SetPoint("CENTER",UIParent,"CENTER",0,0)
- settings:SetFrameStrata("DIALOG")
- settings:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
+ settings:SetSize(660,600);settings:SetPoint("CENTER",UIParent,"CENTER",0,0)
+ settings:SetFrameStrata("DIALOG");settings:SetClampedToScreen(true);settings.modernSettings=true
+ settings:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+ settings:SetBackdropColor(0.055,0.075,0.09,0.98);settings:SetBackdropBorderColor(0.27,0.34,0.38,1)
  settings:EnableMouse(true);settings:SetMovable(true);settings:RegisterForDrag("LeftButton")
- settings:SetScript("OnDragStart",function(self, arg1) self:StartMoving() end)
- settings:SetScript("OnDragStop",function(self, arg1) self:StopMovingOrSizing() end)
+ settings:SetScript("OnDragStart",function(self) self:StartMoving() end)
+ settings:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
  local heading=settings:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
- heading:SetPoint("TOP",settings,"TOP",0,-19);heading:SetText("ProfessionBars Forever")
+ heading:SetPoint("TOPLEFT",settings,"TOPLEFT",22,-20);heading:SetText("ProfessionBars Forever");heading:SetTextColor(0.95,0.95,0.92)
  local intro=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- intro:SetPoint("TOP",settings,"TOP",0,-48);intro:SetText("Drag bars when unlocked. Reopen settings with /profbar.")
- makeButton(settings,"X",380,-13,24,function(self, arg1) settings:Hide() end)
- makeButton(settings,"Compact Panel",22,-77,180,function(self, arg1) PBFDB.mode="compact";redraw();settings:refresh() end)
- makeButton(settings,"Individual Bars",218,-77,180,function(self, arg1) PBFDB.mode="individual";redraw();settings:refresh() end)
- local mode=settings:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
- mode:SetPoint("TOP",settings,"TOP",0,-109)
- settings.modeLabel=mode
- addCheck(settings,"Show optional weapon skills",-131,function(self, arg1) return PBFDB.weapons end,function(v) PBFDB.weapons=v end)
- addCheck(settings,"Flash and +1 on skill gains",-157,function(self, arg1) return PBFDB.glow end,function(v) PBFDB.glow=v; if not v then for _,bar in pairs(bars) do bar.gainTime=0;bar.flash:Hide();bar.gainShine:SetAlpha(0);bar.gainBorder:SetAlpha(0);bar.gainFillStart=nil;bar.gainFillTarget=nil;bar:SetBackdropBorderColor(0.55,0.47,0.32,0.95) end;redraw() end end)
- addCheck(settings,"Lock bar positions",-183,function(self, arg1) return PBFDB.locked end,function(v) PBFDB.locked=v end)
- addCheck(settings,"Show panel title",-209,function() return PBFDB.showTitle end,function(v) PBFDB.showTitle=v;titleVisible=nil;refreshHover();redraw() end)
- addCheck(settings,"Title only on hover",-235,function() return PBFDB.titleOnHover end,function(v) PBFDB.titleOnHover=v;titleVisible=nil;refreshHover();redraw() end)
- addCheck(settings,"Show category labels (compact panel)",-261,function() return PBFDB.showGroupLabels end,function(v) PBFDB.showGroupLabels=v;redraw() end)
- addCheck(settings,"Show minimap button",-287,function() return not PBFDB.minimapHidden end,function(v)
+ intro:SetPoint("TOPLEFT",settings,"TOPLEFT",22,-45);intro:SetText("Settings  /  Changes apply immediately")
+ makeButton(settings,"X",616,-16,26,function() settings:Hide() end)
+ local line=settings:CreateTexture(nil,"ARTWORK")
+ settings.divider=line
+ local r,g,b=settingsClassColor();line:SetColorTexture(r,g,b,1)
+ line:SetHeight(1);line:SetPoint("TOPLEFT",settings,"TOPLEFT",20,-66);line:SetPoint("TOPRIGHT",settings,"TOPRIGHT",-20,-66)
+ settings.content=CreateFrame("Frame",nil,settings)
+ settings.content:SetPoint("TOPLEFT",settings,"TOPLEFT",195,-76);settings.content:SetSize(440,490)
+ settings.pages={};settings.tabs={}
+ local general=CreateFrame("Frame",nil,settings.content)
+ configureSettingsPage(general,"general")
+ local title=general:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+ title:SetPoint("TOP",general,"TOP",0,-20);title:SetText("General")
+ makeButton(general,"Compact Panel",22,-60,180,function() PBFDB.mode="compact";redraw();settings:refresh() end)
+ makeButton(general,"Individual Bars",218,-60,180,function() PBFDB.mode="individual";redraw();settings:refresh() end)
+ addCheck(general,"Show optional weapon skills",-100,function() return PBFDB.weapons end,function(v) PBFDB.weapons=v end)
+ addCheck(general,"Flash and +1 on skill gains",-124,function() return PBFDB.glow end,function(v)
+  PBFDB.glow=v
+  if not v then for _,bar in pairs(bars) do
+   bar.gainTime=0;bar.flash:Hide();bar.gainShine:SetAlpha(0);bar.gainBorder:SetAlpha(0)
+   bar.gainFillStart=nil;bar.gainFillTarget=nil;restoreBarBorder(bar)
+  end end
+  redraw()
+ end)
+ addCheck(general,"Lock bar positions",-148,function() return PBFDB.locked end,function(v) PBFDB.locked=v end)
+ addCheck(general,"Show title (compact panel)",-172,function() return PBFDB.showTitle end,function(v) PBFDB.showTitle=v;titleVisible=nil;redraw() end)
+ addCheck(general,"Title only on hover",-196,function() return PBFDB.titleOnHover end,function(v) PBFDB.titleOnHover=v;titleVisible=nil;redraw() end)
+ addCheck(general,"Show category labels",-220,function() return PBFDB.showGroupLabels end,function(v) PBFDB.showGroupLabels=v;redraw() end)
+ addCheck(general,"Show minimap button",-244,function() return not PBFDB.minimapHidden end,function(v)
   PBFDB.minimapHidden=not v;PBFDB.showMinimap=v;placeMinimapButton()
  end)
- local width=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- width:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-341);settings.widthLabel=width
- makeButton(settings,"-",245,-333,42,function(self, arg1) PBFDB.width=math.max(180,PBFDB.width-20);redraw();settings:refresh() end)
- makeButton(settings,"+",295,-333,42,function(self, arg1) PBFDB.width=math.min(400,PBFDB.width+20);redraw();settings:refresh() end)
- local barScale=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- barScale:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-375);settings.barScaleLabel=barScale
- makeButton(settings,"-",245,-367,42,function() PBFDB.barScale=math.max(0.5,math.floor((PBFDB.barScale-0.1)*10+0.5)/10);redraw();settings:refresh() end)
- makeButton(settings,"+",295,-367,42,function() PBFDB.barScale=math.min(2.5,math.floor((PBFDB.barScale+0.1)*10+0.5)/10);redraw();settings:refresh() end)
- local barOpacity=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- barOpacity:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-409);settings.barOpacityLabel=barOpacity
- makeButton(settings,"-",245,-401,42,function() PBFDB.barOpacity=math.max(0.2,math.floor(PBFDB.barOpacity*20+0.5)/20-0.05);redraw();settings:refresh() end)
- makeButton(settings,"+",295,-401,42,function() PBFDB.barOpacity=math.min(1,math.floor(PBFDB.barOpacity*20+0.5)/20+0.05);redraw();settings:refresh() end)
- local panelOpacity=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- panelOpacity:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-443);settings.panelOpacityLabel=panelOpacity
- makeButton(settings,"-",245,-435,42,function() PBFDB.panelOpacity=math.max(0,math.floor(PBFDB.panelOpacity*20+0.5)/20-0.05);redraw();settings:refresh() end)
- makeButton(settings,"+",295,-435,42,function() PBFDB.panelOpacity=math.min(1,math.floor(PBFDB.panelOpacity*20+0.5)/20+0.05);redraw();settings:refresh() end)
- addNumericInput(settings,-333,"width",180,400,false,true)
- addNumericInput(settings,-367,"barScale",0.5,2.5,false,false)
- addNumericInput(settings,-401,"barOpacity",0.2,1,true,true)
- addNumericInput(settings,-435,"panelOpacity",0,1,true,true)
- local groupLabelSize=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- groupLabelSize:SetPoint("TOPLEFT",settings,"TOPLEFT",25,-477);settings.groupLabelSizeLabel=groupLabelSize
- makeButton(settings,"-",245,-469,42,function() PBFDB.groupLabelScale=math.max(0.7,math.floor((PBFDB.groupLabelScale-0.1)*10+0.5)/10);redraw();settings:refresh() end)
- makeButton(settings,"+",295,-469,42,function() PBFDB.groupLabelScale=math.min(2,math.floor((PBFDB.groupLabelScale+0.1)*10+0.5)/10);redraw();settings:refresh() end)
- makeButton(settings,"Reset Positions",120,-545,180,function(self, arg1) PBFDB.positions={};setPosition(panel,"panel",0,80);redraw();chat("Bar positions reset") end)
- makeButton(settings,"Choose Visible Bars",22,-511,376,function() barPicker:Show();barPicker:refresh() end)
- makeButton(settings,"Recipe Finder",22,-575,180,function() toggleRecipeFinder() end)
- makeButton(settings,"Client Catalog",218,-575,180,function() if type(PBFToggleCandidateCatalog)=="function" then PBFToggleCandidateCatalog() end end)
- local note=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
- note:SetPoint("TOP",settings,"TOP",0,-610);note:SetWidth(375)
- note:SetText("Recipe Finder: also right-click a profession bar or the minimap icon. Catalog data is unverified.")
- settings.refresh=function(self, arg1) settings.modeLabel:SetText("Display: "..PBFDB.mode)
-  settings.widthLabel:SetText("Bar width: "..PBFDB.width)
-  settings.barScaleLabel:SetText("Bar height scale: "..PBFDB.barScale)
-  settings.barOpacityLabel:SetText("Bar opacity: "..math.floor(PBFDB.barOpacity*100+0.5).."%")
-  settings.groupLabelSizeLabel:SetText("Category label size: "..math.floor(PBFDB.groupLabelScale*100+0.5).."%")
-  settings.panelOpacityLabel:SetText("Panel opacity: "..math.floor(PBFDB.panelOpacity*100+0.5).."%")
-  for _,c in ipairs(settings.checks) do c.button:SetChecked(c.get()) end
-  for _,edit in ipairs(settings.numericInputs or {}) do edit:refresh() end
+ addCheck(general,"Hide profession bars in combat",-268,function() return PBFDB.hideInCombat end,function(v) PBFDB.hideInCombat=v;redraw() end)
+ local numericLabels={}
+ local function numericRow(label,key,y,minimum,maximum,step,percent,integer)
+  local text=general:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+  text:SetPoint("TOPLEFT",general,"TOPLEFT",25,y-7);numericLabels[key]={font=text,caption=label}
+  local function change(delta)
+   local value=math.max(minimum,math.min(maximum,PBFDB[key]+delta))
+   PBFDB[key]=math.floor(value*100+0.5)/100;redraw();settings:refresh()
+  end
+  makeButton(general,"-",245,y,42,function() change(-step) end)
+  makeButton(general,"+",295,y,42,function() change(step) end)
+  addNumericInput(general,y,key,minimum,maximum,percent,integer)
  end
- settings:SetScript("OnShow",function(self) self:refresh() end)
+ numericRow("Bar width","width",-310,180,400,20,false,true)
+ numericRow("Bar height scale","barScale",-344,0.5,2.5,0.1,false,false)
+ numericRow("Bar opacity","barOpacity",-378,0.2,1,0.05,true,true)
+ numericRow("Panel opacity","panelOpacity",-412,0,1,0.05,true,true)
+ makeButton(general,"Reset Positions",120,-453,180,function()
+  PBFDB.positions={};setPosition(panel,"panel",0,80);redraw();chat("Bar positions reset")
+ end)
+ general.refresh=function(self)
+  for _,check in ipairs(self.checks or {}) do check.button:SetChecked(check.get()) end
+  for _,edit in ipairs(self.numericInputs or {}) do edit:refresh() end
+ end
+ settings.refresh=function(self)
+  general:refresh()
+  for key,entry in pairs(numericLabels) do
+   local value=PBFDB[key]
+   if key=="barOpacity" or key=="panelOpacity" then value=math.floor(value*100+0.5).."%" end
+   entry.font:SetText(entry.caption..": "..tostring(value))
+  end
+ end
+ settings.selectPage=function(self,key)
+  CloseDropDownMenus()
+  for _,page in pairs(self.pages) do page:Hide() end
+  if key=="appearance" then showFontSettings()
+  elseif key=="setups" then showSetupSettings()
+  elseif key=="bars" then barPicker:Show();barPicker:refresh()
+  else key="general";general:Show();self:refresh() end
+  self.selectedPage=key
+  local r,g,b=settingsClassColor();self.divider:SetColorTexture(r,g,b,1)
+  for tabKey,tab in pairs(self.tabs) do
+   if tabKey==key then tab:GetFontString():SetTextColor(r,g,b)
+   else tab:GetFontString():SetTextColor(0.82,0.87,0.89) end
+   tab.accent:SetColorTexture(r,g,b,1)
+   tab.accent:SetShown(tabKey==key)
+  end
+ end
+ for i,entry in ipairs({{"general","General"},{"appearance","Appearance"},{"bars","Bars & Order"},{"setups","Saved Setups"}}) do
+  local key=entry[1]
+  local tab=makeButton(settings,entry[2],20,-91-(i-1)*43,158,function() settings:selectPage(key) end)
+  tab:SetHeight(34)
+  tab.accent=tab:CreateTexture(nil,"OVERLAY");tab.accent:SetColorTexture(r,g,b,1)
+  tab.accent:SetWidth(3);tab.accent:SetPoint("TOPLEFT");tab.accent:SetPoint("BOTTOMLEFT")
+  settings.tabs[key]=tab
+ end
+ makeButton(settings,"Recipe Finder",20,-542,158,function() toggleRecipeFinder() end)
+ makeButton(settings,"Client Catalog",20,-572,158,function() if PBFToggleCandidateCatalog then PBFToggleCandidateCatalog() end end)
+ local note=settings:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+ note:SetPoint("BOTTOMLEFT",settings,"BOTTOMLEFT",212,18)
+ note:SetText("Reopen settings with /profbar")
+ if UISpecialFrames then table.insert(UISpecialFrames,"PBFSettingsFrame") end
+ settings:SetScript("OnShow",function(self) self:selectPage(self.selectedPage or "general") end)
+ settings:SetScript("OnHide",function() CloseDropDownMenus() end)
  settings:Hide()
 end
 placeMinimapButton=function()
@@ -2013,7 +2501,8 @@ local function initialize()
  PBFCharacterStore:Initialize(PBFAccountDB,PBFDB,{guid=UnitGUID("player"),name=UnitName("player"),realm=GetRealmName(),faction=UnitFactionGroup("player")})
  PBFCharacterStore:RepairRecipeBoundaries(PBFClientCatalog70862)
  PBFDB.recipeKnownByID=PBFCharacterStore:Get().knownByID
- seedVerifiedCatalogs();loadFirstSavedProfession();createPanel();createBrowser();createBarPicker();createSettings();createMinimapButton();scanSkills(true);queueKnownSpellScan()
+ if PBFSetupProfiles:ApplyStartup(PBFAccountDB,PBFDB) then defaults() end
+ seedVerifiedCatalogs();loadFirstSavedProfession();createPanel();createBrowser();createMinimapButton();createSettings();createBarPicker();scanSkills(true);queueKnownSpellScan()
  chat("Loaded. Left-click minimap icon for settings; /profbar opens settings.")
 end
 -- Forever uses a modern client; legacy profession events may not exist.
@@ -2033,6 +2522,8 @@ safeRegister("SPELLS_CHANGED")
 safeRegister("LEARNED_SPELL_IN_TAB")
 safeRegister("NEW_RECIPE_LEARNED")
 safeRegister("PLAYER_ENTERING_WORLD")
+safeRegister("PLAYER_REGEN_DISABLED")
+safeRegister("PLAYER_REGEN_ENABLED")
 safeRegister("TRADE_SKILL_SHOW")
 safeRegister("TRADE_SKILL_UPDATE")
 safeRegister("CRAFT_SHOW")
@@ -2053,6 +2544,8 @@ events:SetScript("OnEvent",function(self,ev,itemID,success)
  local e=ev
  if e=="GET_ITEM_INFO_RECEIVED" or e=="ITEM_DATA_LOAD_RESULT" then
   if initialized and PBFRecipeLayout and PBFRecipeLayout:ItemDataReceived(itemID,success) then refreshLoadedReagents() end
+ elseif e=="PLAYER_REGEN_DISABLED" or e=="PLAYER_REGEN_ENABLED" then
+  if initialized then redraw() end
  elseif e=="VARIABLES_LOADED" or e=="PLAYER_LOGIN" then initialize()
  elseif e=="SKILL_LINES_CHANGED" or e=="SKILL_LINES_UPDATED" or e=="SPELLS_CHANGED" or e=="PLAYER_ENTERING_WORLD" or e=="LEARNED_SPELL_IN_TAB" or e=="NEW_RECIPE_LEARNED" then
   if initialized then scanSkills(false);queueKnownSpellScan();if browser and browser:IsShown() then browser.refresh() end end
