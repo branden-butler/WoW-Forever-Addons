@@ -2,7 +2,7 @@
 PBFSetupProfiles={}
 local Profiles=PBFSetupProfiles
 local keys={"mode","width","barScale","panelOpacity","barOpacity","titleOnHover","showTitle",
- "locked","weapons","showGroupLabels","groupLabelScale","glow","hiddenBars","barOrder",
+ "locked","hideInCombat","weapons","showGroupLabels","groupLabelScale","glow","hiddenBars","barOrder",
  "positions","showMinimap","minimapHidden","minimapAngle","displayStyle","displayFont",
  "fontColor","fontCase","barFontSize","headerFontSize","barPalette","panelBackgroundColor"}
 local function copy(value)

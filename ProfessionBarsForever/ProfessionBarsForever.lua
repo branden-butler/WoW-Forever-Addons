@@ -461,6 +461,7 @@ local function defaults()
  if PBFDB.titleOnHover==nil then PBFDB.titleOnHover=false end
  if PBFDB.showTitle==nil then PBFDB.showTitle=true end
  if PBFDB.locked==nil then PBFDB.locked=false end
+ if PBFDB.hideInCombat==nil then PBFDB.hideInCombat=false end
  if PBFDB.weapons==nil then PBFDB.weapons=false end
  if PBFDB.showGroupLabels==nil then PBFDB.showGroupLabels=true end
  if not PBFDB.groupLabelScale then PBFDB.groupLabelScale=1 end
@@ -801,8 +802,25 @@ layoutCompactBars=function()
  end
  panel:SetHeight(math.max(titleVisible and 44 or 18,y+8))
 end
+-- Hiding is temporary; never change the user's visibility/order preferences.
+local function hideBarsForCombat()
+ local active=(type(InCombatLockdown)=="function" and InCombatLockdown())
+  or (type(UnitAffectingCombat)=="function" and UnitAffectingCombat("player"))
+ if not PBFDB.hideInCombat or not active then return false end
+ if panel then panel:Hide() end
+ for _,bar in pairs(bars) do bar:Hide() end
+ for _,header in ipairs(groupHeaders) do header:Hide() end
+ if GameTooltip and type(GameTooltip.GetOwner)=="function" then
+  local owner=GameTooltip:GetOwner()
+  local owned=owner~=nil and owner==panel
+  for _,bar in pairs(bars) do if owner==bar then owned=true;break end end
+  if owned then GameTooltip:Hide() end
+ end
+ return true
+end
 redraw=function()
  if not panel then return end
+ if hideBarsForCombat() then return end
  local entries=orderedVisibleSkills()
  local barHeight=math.max(math.floor(24*PBFDB.barScale+0.5),(PBFDB.barFontSize or 12)+4)
  panel:SetScale(1)
@@ -2070,7 +2088,7 @@ local function createSettings()
  makeButton(general,"Compact Panel",22,-60,180,function() PBFDB.mode="compact";redraw();settings:refresh() end)
  makeButton(general,"Individual Bars",218,-60,180,function() PBFDB.mode="individual";redraw();settings:refresh() end)
  addCheck(general,"Show optional weapon skills",-100,function() return PBFDB.weapons end,function(v) PBFDB.weapons=v end)
- addCheck(general,"Flash and +1 on skill gains",-128,function() return PBFDB.glow end,function(v)
+ addCheck(general,"Flash and +1 on skill gains",-124,function() return PBFDB.glow end,function(v)
   PBFDB.glow=v
   if not v then for _,bar in pairs(bars) do
    bar.gainTime=0;bar.flash:Hide();bar.gainShine:SetAlpha(0);bar.gainBorder:SetAlpha(0)
@@ -2078,13 +2096,14 @@ local function createSettings()
   end end
   redraw()
  end)
- addCheck(general,"Lock bar positions",-156,function() return PBFDB.locked end,function(v) PBFDB.locked=v end)
- addCheck(general,"Show title (compact panel)",-184,function() return PBFDB.showTitle end,function(v) PBFDB.showTitle=v;titleVisible=nil;redraw() end)
- addCheck(general,"Title only on hover",-212,function() return PBFDB.titleOnHover end,function(v) PBFDB.titleOnHover=v;titleVisible=nil;redraw() end)
- addCheck(general,"Show category labels",-240,function() return PBFDB.showGroupLabels end,function(v) PBFDB.showGroupLabels=v;redraw() end)
- addCheck(general,"Show minimap button",-268,function() return not PBFDB.minimapHidden end,function(v)
+ addCheck(general,"Lock bar positions",-148,function() return PBFDB.locked end,function(v) PBFDB.locked=v end)
+ addCheck(general,"Show title (compact panel)",-172,function() return PBFDB.showTitle end,function(v) PBFDB.showTitle=v;titleVisible=nil;redraw() end)
+ addCheck(general,"Title only on hover",-196,function() return PBFDB.titleOnHover end,function(v) PBFDB.titleOnHover=v;titleVisible=nil;redraw() end)
+ addCheck(general,"Show category labels",-220,function() return PBFDB.showGroupLabels end,function(v) PBFDB.showGroupLabels=v;redraw() end)
+ addCheck(general,"Show minimap button",-244,function() return not PBFDB.minimapHidden end,function(v)
   PBFDB.minimapHidden=not v;PBFDB.showMinimap=v;placeMinimapButton()
  end)
+ addCheck(general,"Hide profession bars in combat",-268,function() return PBFDB.hideInCombat end,function(v) PBFDB.hideInCombat=v;redraw() end)
  local numericLabels={}
  local function numericRow(label,key,y,minimum,maximum,step,percent,integer)
   local text=general:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -2503,6 +2522,8 @@ safeRegister("SPELLS_CHANGED")
 safeRegister("LEARNED_SPELL_IN_TAB")
 safeRegister("NEW_RECIPE_LEARNED")
 safeRegister("PLAYER_ENTERING_WORLD")
+safeRegister("PLAYER_REGEN_DISABLED")
+safeRegister("PLAYER_REGEN_ENABLED")
 safeRegister("TRADE_SKILL_SHOW")
 safeRegister("TRADE_SKILL_UPDATE")
 safeRegister("CRAFT_SHOW")
@@ -2523,6 +2544,8 @@ events:SetScript("OnEvent",function(self,ev,itemID,success)
  local e=ev
  if e=="GET_ITEM_INFO_RECEIVED" or e=="ITEM_DATA_LOAD_RESULT" then
   if initialized and PBFRecipeLayout and PBFRecipeLayout:ItemDataReceived(itemID,success) then refreshLoadedReagents() end
+ elseif e=="PLAYER_REGEN_DISABLED" or e=="PLAYER_REGEN_ENABLED" then
+  if initialized then redraw() end
  elseif e=="VARIABLES_LOADED" or e=="PLAYER_LOGIN" then initialize()
  elseif e=="SKILL_LINES_CHANGED" or e=="SKILL_LINES_UPDATED" or e=="SPELLS_CHANGED" or e=="PLAYER_ENTERING_WORLD" or e=="LEARNED_SPELL_IN_TAB" or e=="NEW_RECIPE_LEARNED" then
   if initialized then scanSkills(false);queueKnownSpellScan();if browser and browser:IsShown() then browser.refresh() end end
