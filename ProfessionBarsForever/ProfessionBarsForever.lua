@@ -1302,24 +1302,17 @@ local function createBrowser()
  browser=CreateFrame("Frame","PBFRecipeBrowser",UIParent,"BackdropTemplate")
  browser:SetSize(860,570)
  browser:SetFrameStrata("DIALOG")
- browser:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=28,insets={left=12,right=12,top=12,bottom=12}})
- browser:SetBackdropColor(0.055,0.045,0.035,1)
- -- Dialog background artwork is translucent even with backdrop alpha set to 1.
- -- Add a genuinely opaque fill behind the content while preserving the WoW border.
- local solidBackground=browser:CreateTexture(nil,"BACKGROUND",nil,1)
- solidBackground:SetTexture("Interface\\Buttons\\WHITE8X8")
- solidBackground:SetPoint("TOPLEFT",browser,"TOPLEFT",14,-14)
- solidBackground:SetPoint("BOTTOMRIGHT",browser,"BOTTOMRIGHT",-14,14)
- solidBackground:SetVertexColor(0.065,0.052,0.044,1)
- browser.solidBackground=solidBackground
+ PBFModernUI:Window(browser)
+ local accentR,accentG,accentB=PBFModernUI:ClassColor()
+ local accentCode=PBFModernUI:ColorCode()
  browser:EnableMouse(true);browser:SetMovable(true);browser:RegisterForDrag("LeftButton")
  setupFloatingWindow(browser,"recipeBrowser",-170,-35)
  local function label(text,x,y,w,font)
   local f=browser:CreateFontString(nil,"OVERLAY",font or "GameFontHighlightSmall")
-  f:SetPoint("TOPLEFT",browser,"TOPLEFT",x,y);f:SetWidth(w);f:SetJustifyH("LEFT");f:SetText(text);return f
+  f:SetPoint("TOPLEFT",browser,"TOPLEFT",x,y);f:SetWidth(w);f:SetJustifyH("LEFT");f:SetText(text);f:SetTextColor(0.88,0.91,0.92);return f
  end
  local heading=browser:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
- heading:SetPoint("TOP",browser,"TOP",0,-20);heading:SetText("Recipe Finder")
+ heading:SetPoint("TOP",browser,"TOP",0,-20);heading:SetText("Recipe Finder");heading:SetTextColor(0.95,0.95,0.92)
  makeButton(browser,"X",811,-13,25,function() browser:Hide() end)
  local hint=label("Saved per character. Known recipes update automatically where supported. Hover a recipe to see which characters know it.",28,-48,540)
  hint:SetTextColor(0.78,0.75,0.69)
@@ -1453,6 +1446,7 @@ local function createBrowser()
   if col.key=="skill" or col.key=="learnLevel" or col.key=="useLevel" then
    t:SetPoint("CENTER",b,"CENTER",0,0);t:SetJustifyH("CENTER");t:SetWidth(col.w)
   else t:SetPoint("LEFT",b,"LEFT",3,0);t:SetJustifyH("LEFT");t:SetWidth(col.w-5) end
+  t:SetTextColor(accentR,accentG,accentB)
   b.label=t;b.title=col.title;b.sortKey=col.key
   b:SetScript("OnClick",function() sortClick(col.key) end)
   b:SetScript("OnEnter",function(self)
@@ -1469,14 +1463,14 @@ local function createBrowser()
     GameTooltip:Show()
    end
   end)
-  b:SetScript("OnLeave",function(self) self.label:SetTextColor(1,0.82,0);GameTooltip:Hide() end)
+  b:SetScript("OnLeave",function(self) self.label:SetTextColor(accentR,accentG,accentB);GameTooltip:Hide() end)
   sortButtons[#sortButtons+1]=b
  end
  local detailsBg=CreateFrame("Frame",nil,browser,"BackdropTemplate")
  detailsBg:SetPoint("TOPLEFT",browser,"TOPLEFT",480,-171);detailsBg:SetSize(350,323)
- detailsBg:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=12,insets={left=4,right=4,top=4,bottom=4}})
- detailsBg:SetBackdropColor(0.10,0.085,0.065,0.97)
- detailsBg:SetBackdropBorderColor(0.38,0.29,0.17,0.9)
+ detailsBg:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+ detailsBg:SetBackdropColor(0.075,0.095,0.11,1)
+ detailsBg:SetBackdropBorderColor(0.23,0.29,0.33,1)
  -- Source-related fields are shown in the details panel rather than table
  -- columns. Provide compact sort controls for those fields as well.
  local extraSortColumns={
@@ -1490,10 +1484,11 @@ local function createBrowser()
   b:SetSize(col.w,19)
   local t=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
   t:SetPoint("LEFT",b,"LEFT",2,0);t:SetWidth(col.w-3);t:SetJustifyH("LEFT")
+  t:SetTextColor(accentR,accentG,accentB)
   b.label=t;b.title=col.title;b.sortKey=col.key
   b:SetScript("OnClick",function() sortClick(col.key) end)
   b:SetScript("OnEnter",function(self) self.label:SetTextColor(1,1,1) end)
-  b:SetScript("OnLeave",function(self) self.label:SetTextColor(1,0.82,0) end)
+  b:SetScript("OnLeave",function(self) self.label:SetTextColor(accentR,accentG,accentB) end)
   sortButtons[#sortButtons+1]=b
  end
  local detailsScroll=CreateFrame("ScrollFrame",nil,detailsBg,"UIPanelScrollFrameTemplate")
@@ -1519,10 +1514,10 @@ local function createBrowser()
   local btn=CreateFrame("Button",nil,browser)
   btn:SetSize(414,21);btn:SetPoint("TOPLEFT",browser,"TOPLEFT",28,-196-(i-1)*21)
   local selection=btn:CreateTexture(nil,"BACKGROUND",nil,-1)
-  selection:SetAllPoints();selection:SetTexture("Interface\\Buttons\\WHITE8X8");selection:SetVertexColor(0.75,0.52,0.12,0.32);selection:Hide()
+  selection:SetAllPoints();selection:SetTexture("Interface\\Buttons\\WHITE8X8");selection:SetVertexColor(accentR,accentG,accentB,0.25);selection:Hide()
   btn.selection=selection
   local highlight=btn:CreateTexture(nil,"BACKGROUND")
-  highlight:SetAllPoints();highlight:SetTexture("Interface\\Buttons\\WHITE8X8");highlight:SetVertexColor(0.55,0.40,0.17,0.25);highlight:Hide()
+  highlight:SetAllPoints();highlight:SetTexture("Interface\\Buttons\\WHITE8X8");highlight:SetVertexColor(0.35,0.45,0.50,0.20);highlight:Hide()
   btn:SetScript("OnEnter",function(self)
    highlight:Show()
    if not self.recipeID then return end
@@ -1564,7 +1559,7 @@ local function createBrowser()
  if thumb then thumb:SetSize(24,24);thumb:SetDrawLayer("OVERLAY") end
  local track=scroll:CreateTexture(nil,"BACKGROUND")
   track:SetAllPoints();track:SetTexture("Interface\\Buttons\\WHITE8X8")
-  track:SetVertexColor(0.20,0.17,0.14,0.85)
+  track:SetVertexColor(0.16,0.21,0.24,0.85)
   scroll:SetHitRectInsets(-5,-5,0,0)
   scroll:SetMinMaxValues(0,0)
  scroll:SetValue(0)
@@ -1574,15 +1569,8 @@ local function createBrowser()
  end)
  -- Keep arrow controls AND a draggable slider thumb. No secure scroll template.
  local function arrow(name,anchor,y,delta)
-  local b=CreateFrame("Button",name,browser,"UIPanelScrollUpButtonTemplate")
-  b:ClearAllPoints();b:SetPoint("TOPLEFT",browser,"TOPLEFT",449,y)
-  if delta>0 then
-   b:SetNormalTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
-   b:SetPushedTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Down")
-   b:SetDisabledTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Disabled")
-  end
+  local b=makeButton(browser,delta>0 and "v" or "^",449,y,23,function() scroll:SetValue(scroll:GetValue()+delta) end)
   b:SetFrameLevel(scroll:GetFrameLevel()+1)
-  b:SetScript("OnClick",function() scroll:SetValue(scroll:GetValue()+delta) end)
   return b
  end
  local upArrow=arrow("PBFCollectionScrollUp",browser,-204,-1)
@@ -1710,7 +1698,7 @@ local function createBrowser()
    btn.selection:SetShown(r~=nil and not r.header and selected~=nil and r.id==selected.id)
    if r and r.header then
     btn.recipeID=nil;btn:Show()
-    btn.cells[1]:SetText("|cffffd100"..(browser.collapsed[r.key] and "[+] " or "[-] ")..r.name.." ("..r.count..")|r")
+    btn.cells[1]:SetText(accentCode..(browser.collapsed[r.key] and "[+] " or "[-] ")..r.name.." ("..r.count..")|r")
     btn.cells[2]:SetText("");btn.cells[3]:SetText("");btn.cells[4]:SetText("");btn.cells[5]:SetText("")
     btn:SetScript("OnClick",function()
      browser.collapsed[r.key]=not browser.collapsed[r.key];browser.refresh()
@@ -1729,7 +1717,7 @@ local function createBrowser()
   end
   if selected then
    local source=selected.source or "Not documented yet"
-   local text="|cffffd46a"..selected.name.."|r\n\n"..recipeStatus(selected)
+   local text=accentCode..selected.name.."|r\n\n"..recipeStatus(selected)
    if selected.unseen then text=text.."\n|cff999999Not reported by this character's profession window; it may not be learnable.|r" end
    text=text.."\n\nRequired skill: "..(selected.requiredSkill or "Not available")
    text=text.."\nLevel required to learn: "..(selected.learnLevel or "Not reported by client")
@@ -1751,7 +1739,7 @@ local function createBrowser()
   elseif gathering then
    local skill=profileSkills[name]
    local progress=skill and ((skill.value or 0).." / "..(skill.max or skill.maxValue or "?")) or "Not learned / not detected"
-   setDetailsText("|cffffd46a"..name.." - Gathering|r\n\nCurrent skill: "..progress.."\n\n"..gatheringNotes[name].."\n\nNo verified crafting or camp-object abilities have been collected for this profession.\n\nGatherable resources, minimum skill and zone information will appear here when a verified Forever resource dataset is available. No unverified locations are displayed.")
+   setDetailsText(accentCode..name.." - Gathering|r\n\nCurrent skill: "..progress.."\n\n"..gatheringNotes[name].."\n\nNo verified crafting or camp-object abilities have been collected for this profession.\n\nGatherable resources, minimum skill and zone information will appear here when a verified Forever resource dataset is available. No unverified locations are displayed.")
   else setDetailsText("No recipes match your filters.") end
   footer:SetText(gathering and ("Gathering overview  |  "..( #recipes>0 and "Verified utility crafts shown" or "Resource database pending verification")) or ("Scroll to browse  |  Click headers to sort; Shift-click adds sort  |  Skill / Levels ? = not reported  |  Sources shown only where documented"))
  end
