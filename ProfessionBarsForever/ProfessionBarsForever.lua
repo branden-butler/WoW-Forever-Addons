@@ -1241,17 +1241,22 @@ local function queueKnownSpellScan()
  if C_Timer and C_Timer.After then C_Timer.After(0.5,run) else run() end
 end
 local function makeButton(parent,label,x,y,w,callback)
- local b=CreateFrame("Button",nil,parent,parent.modernSettings and "UIPanelButtonTemplate,BackdropTemplate" or "UIPanelButtonTemplate")
- b:SetWidth(w); b:SetHeight(23); b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y)
- b:SetText(label); b:SetScript("OnClick",callback)
- if parent.modernSettings then
-  b:SetNormalTexture(nil);b:SetPushedTexture(nil);b:SetHighlightTexture(nil);b:SetDisabledTexture(nil)
+ local modern=parent.modernSettings
+ local b=CreateFrame("Button",nil,parent,modern and "BackdropTemplate" or "UIPanelButtonTemplate")
+ b:SetSize(w,23);b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y)
+ if modern then
+  local text=b:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+  text:SetPoint("CENTER",b,"CENTER",0,0);text:SetWidth(w-8);text:SetJustifyH("CENTER")
+  b:SetFontString(text)
   b:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
   b:SetBackdropColor(0.12,0.16,0.19,1);b:SetBackdropBorderColor(0.29,0.36,0.40,1)
-  b:GetFontString():SetTextColor(0.94,0.94,0.90)
+  text:SetTextColor(0.94,0.94,0.90)
   b:SetScript("OnEnter",function(self) if self:IsEnabled() then self:SetBackdropColor(0.20,0.26,0.29,1) end end)
   b:SetScript("OnLeave",function(self) self:SetBackdropColor(0.12,0.16,0.19,1) end)
+  b:SetScript("OnDisable",function() text:SetTextColor(0.40,0.44,0.46) end)
+  b:SetScript("OnEnable",function() text:SetTextColor(0.94,0.94,0.90) end)
  end
+ b:SetText(label);b:SetScript("OnClick",callback)
  return b
 end
 -- Upgrade summary for the Recipe Finder: next rank, skill needed, how to get it, and a
@@ -2080,7 +2085,7 @@ local function createSettings()
  local numericLabels={}
  local function numericRow(label,key,y,minimum,maximum,step,percent,integer)
   local text=general:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-  text:SetPoint("TOPLEFT",general,"TOPLEFT",25,y-7);numericLabels[key]=text
+  text:SetPoint("TOPLEFT",general,"TOPLEFT",25,y-7);numericLabels[key]={font=text,caption=label}
   local function change(delta)
    local value=math.max(minimum,math.min(maximum,PBFDB[key]+delta))
    PBFDB[key]=math.floor(value*100+0.5)/100;redraw();settings:refresh()
@@ -2088,7 +2093,6 @@ local function createSettings()
   makeButton(general,"-",245,y,42,function() change(-step) end)
   makeButton(general,"+",295,y,42,function() change(step) end)
   addNumericInput(general,y,key,minimum,maximum,percent,integer)
-  numericLabels[key].caption=label
  end
  numericRow("Bar width","width",-310,180,400,20,false,true)
  numericRow("Bar height scale","barScale",-344,0.5,2.5,0.1,false,false)
@@ -2103,10 +2107,10 @@ local function createSettings()
  end
  settings.refresh=function(self)
   general:refresh()
-  for key,text in pairs(numericLabels) do
+  for key,entry in pairs(numericLabels) do
    local value=PBFDB[key]
    if key=="barOpacity" or key=="panelOpacity" then value=math.floor(value*100+0.5).."%" end
-   text:SetText(text.caption..": "..tostring(value))
+   entry.font:SetText(entry.caption..": "..tostring(value))
   end
  end
  settings.selectPage=function(self,key)
@@ -2473,7 +2477,7 @@ local function initialize()
  PBFCharacterStore:RepairRecipeBoundaries(PBFClientCatalog70862)
  PBFDB.recipeKnownByID=PBFCharacterStore:Get().knownByID
  if PBFSetupProfiles:ApplyStartup(PBFAccountDB,PBFDB) then defaults() end
- seedVerifiedCatalogs();loadFirstSavedProfession();createPanel();createBrowser();createSettings();createBarPicker();createMinimapButton();scanSkills(true);queueKnownSpellScan()
+ seedVerifiedCatalogs();loadFirstSavedProfession();createPanel();createBrowser();createMinimapButton();createSettings();createBarPicker();scanSkills(true);queueKnownSpellScan()
  chat("Loaded. Left-click minimap icon for settings; /profbar opens settings.")
 end
 -- Forever uses a modern client; legacy profession events may not exist.

@@ -4,13 +4,17 @@ local function section(first,last)
  local a=assert(source:find(first,1,true));local b=assert(source:find(last,a,true));return source:sub(a,b-1)
 end
 local methods={}
+function methods:SetNormalTexture(value) assert(value~=nil,"nil template texture") end
+function methods:SetPushedTexture(value) assert(value~=nil,"nil template texture") end
+function methods:SetHighlightTexture(value) assert(value~=nil,"nil template texture") end
+function methods:SetDisabledTexture(value) assert(value~=nil,"nil template texture") end
 function methods:SetScript(key,fn) self.scripts[key]=fn end
 function methods:SetParent(parent) self.parent=parent end
 function methods:SetSize(w,h) self.width=w;self.height=h end
 function methods:SetWidth(v) self.width=v end
 function methods:SetHeight(v) self.height=v end
 function methods:SetPoint(...) self.point={...} end
-function methods:SetText(v) self.text=v end
+function methods:SetText(v) self.text=v;if self.font then self.font.text=v end end
 function methods:GetText() return self.text or "" end
 function methods:SetChecked(v) self.checked=v end
 function methods:GetChecked() return self.checked end
@@ -36,6 +40,7 @@ frame=function(parent)
 end
 function methods:CreateFontString() return frame(self) end
 function methods:CreateTexture() return frame(self) end
+function methods:SetFontString(font) self.font=font end
 function methods:GetFontString() self.font=self.font or frame(self);return self.font end
 local root=frame()
 local env={
@@ -84,3 +89,13 @@ local check=settings.pages.general.checks[1].button
 check:SetChecked(true);check.scripts.OnClick(check)
 assert(env.PBFDB.weapons==true)
 print("Single settings window, lazy tab navigation, visibility and live controls tests passed")
+
+-- Launcher construction must precede settings so an option-panel error cannot remove it.
+local init=section("local function initialize()","-- Forever uses a modern client")
+assert(init:find("createMinimapButton()",1,true)<init:find("createSettings()",1,true))
+for key,tab in pairs(settings.tabs) do
+ assert(tab:GetFontString() and tab:GetFontString().text~="")
+end
+assert(settings.pages.general.numericInputs[1]:GetText()=="240")
+assert(settings.pages.appearance.dropdowns[1].dropdown.selection=="Default")
+print("Standalone button labels, populated tabs and launcher-first startup tests passed")
