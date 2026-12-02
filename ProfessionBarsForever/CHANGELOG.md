@@ -1,6 +1,18 @@
 # Changelog — ProfessionBars Forever
 
-## Unreleased
+## 1.0.0-beta.2 — Display customization and recipe tools (2026-12-01)
+
+### Display and settings
+- Unified tabbed settings, class-colored accents, and modern Recipe Finder / Client Catalog.
+- Optional Modern Tracker style, Blizzard fonts, colors, separate font sizes, capitalization, bar palettes, native profession textures, and custom panel backgrounds.
+- Account-wide Saved Setups with optional shared login defaults; per-character visibility/order and optional combat hiding.
+- Added Rogue Lockpicking/Poison and Mage Comprehension bars.
+- Fixed title overhang and settings/minimap initialization.
+- Recipe grouping, reagents, learning/use-level columns and automatic local vendor observations.
+
+### Known limitations
+- Learning requirements and acquisition/location data remain unavailable where not reliably reported.
+- Class tradeskill progress is supported; complete Poisons/Comprehension recipe catalogs are not bundled.
 
 ### Added
 - Recipe Finder is back: right-click a profession bar or the minimap icon, `/profbar recipes`, or the settings button.

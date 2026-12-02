@@ -1,6 +1,6 @@
-# ProfessionBars Forever — Public Beta 1 Testing
+# ProfessionBars Forever — Public Beta 2 Testing
 
-**Version:** 1.0.0-beta.1  
+**Version:** 1.0.0-beta.2  
 **Client:** WoW Forever only
 
 ## Install
@@ -10,6 +10,13 @@
 4. Restart the game or enter `/reload`.
 
 Back up your existing saved settings before upgrading.
+
+## New in Beta 2
+- [ ] All four settings tabs populate; minimap settings access remains available.
+- [ ] Fonts, colors, casing, native textures, sizes, and background picker apply correctly.
+- [ ] Saved Setups load on alts without changing recipe knowledge or observations.
+- [ ] Class tradeskill bars appear only when learned.
+- [ ] Combat auto-hide restores bars afterward without changing visibility preferences.
 
 ## Checklist
 - [ ] Addon loads without Lua errors on login or `/reload`.
