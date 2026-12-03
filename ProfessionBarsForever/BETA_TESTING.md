@@ -1,6 +1,6 @@
-# ProfessionBars Forever — Public Beta 2 Testing
+# ProfessionBars Forever — Public Beta 3 Testing
 
-**Version:** 1.0.0-beta.2  
+**Version:** 1.0.0-beta.3  
 **Client:** WoW Forever only
 
 ## Install
@@ -11,7 +11,11 @@
 
 Back up your existing saved settings before upgrading.
 
-## New in Beta 2
+## Beta 3 regression checks
+- [ ] Open Alchemy or Cooking, then click Mining: Mining/Smelting should open.
+- [ ] Click Fishing, Skinning, and Herbalism after another profession: each opens its own native tab.
+
+## Features from Beta 2
 - [ ] All four settings tabs populate; minimap settings access remains available.
 - [ ] Fonts, colors, casing, native textures, sizes, and background picker apply correctly.
 - [ ] Saved Setups load on alts without changing recipe knowledge or observations.

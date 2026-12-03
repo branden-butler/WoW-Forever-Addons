@@ -1,5 +1,12 @@
 # Changelog — ProfessionBars Forever
 
+## 1.0.0-beta.3 — Profession tab selection fix (2026-12-03)
+
+### Fixed
+- Mining now selects the Mining/Smelting window directly.
+- Fishing, Skinning and Herbalism select the correct native profession tabs rather than the last opened tab.
+- Added profession-click regression coverage; fixes confirmed in game.
+
 ## 1.0.0-beta.2 — Display customization and recipe tools (2026-12-01)
 
 ### Display and settings
