@@ -577,7 +577,7 @@ end
 
 -- Open the native crafting window when possible, otherwise the native professions book.
 local function openNativeProfession(name)
- if name ~= "Herbalism" and name ~= "Skinning" and name ~= "Mining" and name ~= "Fishing" and not weaponNames[name] then activeCraftProfession=name end
+ if not weaponNames[name] then activeCraftProfession=name end
  if (name=="Poisons" or name=="Comprehension") and C_TradeSkillUI and type(C_TradeSkillUI.OpenTradeSkill)=="function" then
   local id=skills[name] and skills[name].skillLineID
   if not id and name=="Poisons" then id=40 end
@@ -586,8 +586,9 @@ local function openNativeProfession(name)
    if success then return end
   end
  end
- local craftable = name ~= "Herbalism" and name ~= "Skinning" and name ~= "Mining" and name ~= "Fishing"
- if craftable and C_TradeSkillUI and type(C_TradeSkillUI.OpenTradeSkill)=="function" then
+ -- Forever has native tabs for gathering professions too (including their utility crafts).
+ -- Select every mapped profession explicitly rather than reopening the previous tab.
+ if C_TradeSkillUI and type(C_TradeSkillUI.OpenTradeSkill)=="function" then
   local enumByName={ ["First Aid"]=0,Blacksmithing=1,Leatherworking=2,Alchemy=3,Herbalism=4,Cooking=5,Mining=6,Tailoring=7,Engineering=8,Enchanting=9,Fishing=10,Skinning=11,Jewelcrafting=12,Inscription=13 }
   local enum=enumByName[name]
   if enum and type(C_TradeSkillUI.GetProfessionSkillLineID)=="function" then
