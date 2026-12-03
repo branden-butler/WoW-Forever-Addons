@@ -9,7 +9,7 @@ local env=setmetatable({
  C_TradeSkillUI={
   GetProfessionSkillLineID=function(enum)
    calls[#calls+1]={"resolve",enum}
-   return ({[0]=129,[3]=171,[5]=185,[6]=186})[enum]
+   return ({[0]=129,[3]=171,[4]=182,[5]=185,[6]=186,[10]=356,[11]=393})[enum]
   end,
   OpenTradeSkill=function(id) calls[#calls+1]={"open",id} end
  },
@@ -27,12 +27,17 @@ assert(calls[#calls][1]=="open" and calls[#calls][2]==186)
 assert(books==0 and api.active()=="Mining")
 api.open("Cooking");assert(calls[#calls][2]==185)
 api.open("First Aid");assert(calls[#calls][2]==129)
--- Gathering-only fallback remains unchanged.
-api.open("Herbalism");assert(books==1)
-api.open("Skinning");assert(books==2)
-api.open("Fishing");assert(books==3)
+-- Gathering tabs must select their own profession after another tab was opened.
+api.open("Alchemy");api.open("Herbalism");assert(calls[#calls][2]==182 and books==0)
+api.open("Cooking");api.open("Skinning");assert(calls[#calls][2]==393 and books==0)
+assert(api.active()=="Skinning")
+api.open("Alchemy");api.open("Fishing");assert(calls[#calls][2]==356 and books==0)
+assert(api.active()=="Fishing")
 env.C_TradeSkillUI.OpenTradeSkill=function() error("not available") end
-api.open("Mining");assert(books==4)
+api.open("Mining");assert(books==1)
+api.open("Fishing");assert(books==2)
+api.open("Skinning");assert(books==3)
 env.C_TradeSkillUI=nil
-api.open("Mining");assert(books==5)
+api.open("Mining");assert(books==4)
+api.open("Herbalism");assert(books==5)
 print("Mining native window selection and other profession click regression tests passed")
